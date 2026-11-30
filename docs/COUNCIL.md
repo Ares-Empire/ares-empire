@@ -42,9 +42,10 @@ drop the seat.
 | **3–4** | login, tokens, money or personal data, a planning council over a new expansion |
 | **5** (maximum) | before other people get it, or before going public |
 
-Mix vendors when the owner agrees: Claude agents plus Codex (read-only `codex-job` seats, `~/aresync/TOOLS.md`; model
-picked per task as the global CLAUDE.md says). Different models
-miss different things. When he asks for Claude agents, use only Claude.
+Seats come from both model families, Claude agents plus Codex (read-only `codex-job` seats, `~/aresync/TOOLS.md`),
+when both are available; one Claude seat may be Fable. Different models miss different things. Families, models and
+what to do when one family is missing: global CLAUDE.md, "Reviews". Convening needs no approval; the owner can change a
+council's seat mix.
 
 ## Roles to pick from
 
@@ -99,7 +100,9 @@ The test between them: **does the change alter what gets built, or why?** If yes
 A **planning** council ends in one verdict for the owner to accept or change: **build** (the smallest useful version and
 its order), **wait** (for a named trigger that would make it worth building), or **don't build** (and why).
 
-The cross-check in round 2 belongs to the council. After the outcome there is no second council over the fixes.
+The cross-check in round 2 belongs to the council. After the outcome there is no second council over the fixes. If the
+same kind of defect later comes back in the same area, it goes back to the council (or the original reviewer) plus one
+fresh seat of the other family, with one question: is it local, or is the design wrong? (global CLAUDE.md, "Reviews")
 
 An accepted finding becomes a change in the code, the data or the docs, plus a test where it is code. A finding that
 lives only in the review file did not happen.
