@@ -20,7 +20,11 @@ POLICY = runpy.run_path(str(HERE / "home-front"))
 parse = POLICY["parse_machines"]
 render = POLICY["render"]
 Error = POLICY["Error"]
-MONITOR_TIMER = POLICY["MONITOR_UNITS"][1]  # The installer enables it before the front checks; it is not HAProxy.
+MONITOR_TIMER = POLICY["MONITOR_UNITS"][1]  # The installer enables it after the front checks; it is not HAProxy.
+# The installer's last step, after the front's last one.
+MONITOR_STEP = [["", "systemctl", "daemon-reload"], ["", "systemctl", "enable", "--now", MONITOR_TIMER]]
+MONITOR_FILES = ("usr/local/sbin/home-front-monitor", "etc/systemd/system/home-front-monitor.service",
+                 "etc/systemd/system/home-front-monitor.timer")
 
 FIXTURES = """\
 tunnel-test listen 20097,20099,20199
@@ -87,6 +91,8 @@ if command == "systemctl" and args[-1:] == ["home-front-monitor.timer"]:
     for name in ("usr/local/sbin/home-front-monitor", "etc/systemd/system/home-front-monitor.service",
                  "etc/systemd/system/home-front-monitor.timer"):
         assert (root / name).is_file(), name
+    if "timer-fail" in os.environ.get("FRONT_FAULTS", "").split(","):
+        sys.exit("Failed to enable unit: Unit file /run/systemd/system/home-front-monitor.timer is masked.")
     sys.exit(0)
 
 if command == "systemctl":
@@ -484,7 +490,7 @@ class ScratchTests(unittest.TestCase):
         result = self.run_command(INSTALL)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual((self.root / "unit-map").read_text(), "")
-        self.assertEqual(self.calls()[-1], ["", "ufw", "allow", "8443/tcp"])
+        self.assertEqual(self.calls()[-3:], [["", "ufw", "allow", "8443/tcp"], *MONITOR_STEP])
 
     def test_missing_package_requires_a_verified_lock_or_all_retained_routes_off(self):
         self.env["FRONT_FAULTS"] = "missing-package"
@@ -526,7 +532,7 @@ class ScratchTests(unittest.TestCase):
         self.assertLess(enable, restart)
         for host in ("127.0.0.1", "::1"):
             self.assertLess(restart, calls.index(["", "tls-client-hello", host, "8443", ""]))
-        self.assertEqual(calls[-1], ["", "ufw", "allow", "8443/tcp"])
+        self.assertEqual(calls[-3:], [["", "ufw", "allow", "8443/tcp"], *MONITOR_STEP])
         self.assertEqual(config.read_text(), "zone = edge.example.net\n")
         self.assertEqual(routes.read_text(), "# private fixture\n")
         routes.write_text("abcdefghijklmnop tunnel-test 20099 probe on\n")
@@ -599,8 +605,9 @@ class ScratchTests(unittest.TestCase):
                 self.assertEqual(mask.readlink(), Path("/dev/null"))
         calls = self.calls()
         changes = ("start", "restart", "enable", "disable", "mask", "unmask")
-        self.assertFalse(any(call[1] == "systemctl" and call[2] in changes and call[-1] != MONITOR_TIMER
-                             for call in calls))
+        self.assertFalse(any(call[1] == "systemctl" and call[2] in changes for call in calls))
+        for name in MONITOR_FILES:
+            self.assertFalse((self.root / name).exists(), name)
 
     def test_installer_refuses_ingress_when_restarted_empty_front_answers_tls(self):
         self.env["FRONT_FAULTS"] = "tls-answer"
@@ -636,12 +643,52 @@ class ScratchTests(unittest.TestCase):
                 self.assertLess(disable, calls.index(["", "systemctl", "is-active", "haproxy.service"]))
                 self.assertLess(disable, calls.index(["", "ss", "-H", "-ltn"]))
                 self.assertFalse(any(call[1] == "ufw" or
-                                     (call[1] == "systemctl" and call[2] in ("restart", "enable")
-                                      and call[-1] != MONITOR_TIMER)
+                                     (call[1] == "systemctl" and call[2] in ("restart", "enable"))
                                      for call in calls))
                 for query, status in (("is-enabled", "disabled"), ("is-active", "inactive")):
                     check = self.run_command(runner, "systemctl", query, "haproxy.service")
                     self.assertEqual(check.stdout.strip(), status)
+
+    def test_a_failing_monitor_step_never_skips_the_front_checks(self):
+        result = self.run_command(INSTALL)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        runner = self.env["HOME_FRONT_RUNNER"]
+        self.write("etc/home-front/routes", "abcdefghijklmnop tunnel-test 20099 probe on\n", 0o600)
+        self.env["FRONT_FAULTS"] = "override-hook,timer-fail"
+        before = len(self.calls())
+        result = self.run_command(INSTALL)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("managed start and reload hooks are not effective", result.stderr)
+        calls = self.calls()[before:]
+        self.assertLess(calls.index(["", "systemctl", "stop", "haproxy.service"]),
+                        calls.index(["", "systemctl", "disable", "haproxy.service"]))
+        self.assertNotIn(["", "systemctl", "enable", "--now", MONITOR_TIMER], calls)
+        for query, status in (("is-enabled", "disabled"), ("is-active", "inactive")):
+            check = self.run_command(runner, "systemctl", query, "haproxy.service")
+            self.assertEqual(check.stdout.strip(), status)
+
+    def test_a_failing_monitor_step_is_reported_after_the_checked_front(self):
+        self.env["FRONT_FAULTS"] = "timer-fail"
+        result = self.run_command(INSTALL)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("installing the monitor failed after the SSH policy and front steps above completed with "
+                      "their checks: systemctl exited 1: Failed to enable unit", result.stderr)
+        self.assertIn("Fix that and run the installer again", result.stderr)
+        calls = self.calls()
+        timer = calls.index(["", "systemctl", "enable", "--now", MONITOR_TIMER])
+        self.assertLess(calls.index(["", "systemctl", "restart", "haproxy.service"]), timer)
+        for host in ("127.0.0.1", "::1"):
+            self.assertLess(calls.index(["", "tls-client-hello", host, "8443", ""]), timer)
+        self.assertLess(calls.index(["", "ufw", "allow", "8443/tcp"]), timer)
+        runner = self.env["HOME_FRONT_RUNNER"]
+        for query, state in (("is-enabled", "enabled"), ("is-active", "active")):
+            check = self.run_command(runner, "systemctl", query, "haproxy.service")
+            self.assertEqual((check.returncode, check.stdout.strip()), (0, state))
+
+        self.env["FRONT_FAULTS"] = ""
+        result = self.run_command(INSTALL)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.calls()[-2:], MONITOR_STEP)
 
     def test_installer_stops_and_disables_if_hooks_fail_after_enable(self):
         result = self.run_command(INSTALL)

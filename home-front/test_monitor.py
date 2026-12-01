@@ -3,6 +3,7 @@
 from datetime import datetime
 import fcntl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import itertools
 import json
 import os
 from pathlib import Path
@@ -53,9 +54,17 @@ class PushService(ThreadingHTTPServer):
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
+        mode = self.server.mode
+        if mode == "busy":
+            # As the push service's full worker slots answer (docs/PUSH.md): before the request is read.
+            self.close_connection = True
+            self.send_response(503)
+            self.send_header("Retry-After", "1")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.requests.append(payload)
-        mode = self.server.mode
         if mode == "lost":
             self.close_connection = True  # The request arrived; the reply never does.
             return
@@ -64,6 +73,7 @@ class Handler(BaseHTTPRequestHandler):
             "no-device": (200, {"sent": 0, "failed": 0, "dry_run": False}),
             "dry-run": (200, {"sent": 1, "failed": 0, "dry_run": True}),
             "error": (500, {"error": "internal"}),
+            "unavailable": (503, {"error": "unavailable"}),  # No Retry-After: it may have been processed.
         }[mode]
         body = json.dumps(answer).encode()
         self.send_response(status)
@@ -99,6 +109,8 @@ class MonitorTests(unittest.TestCase):
         self.up = {BOX: True, TEST: True}
         self.logs = []
         self.crash_after_post = False
+        self.refuse = False  # The push service refuses the connection: it never sees the request.
+        self.during_probe = None  # Runs once, while the next probe runs: a command landing mid-run.
 
     def write(self, name, contents):
         path = self.root / name
@@ -108,15 +120,23 @@ class MonitorTests(unittest.TestCase):
         return path
 
     def post(self, url, payload):
+        if self.refuse:
+            return "refused", "connection refused"
         result = MONITOR["post_push"](url, payload, timeout=2)
         if self.crash_after_post:
             self.crash_after_post = False
             raise Crash
         return result
 
+    def probe(self, port):
+        change, self.during_probe = self.during_probe, None
+        if change:
+            change()
+        return self.up.get(port, False)  # Nothing listens on any other port.
+
     def monitor(self, **overrides):
         options = dict(clock=lambda: self.now, uptime=lambda: self.uptime, started=self.starts.__getitem__,
-                       probe=lambda port: self.up[port], post=self.post, url=self.push.url, log=self.logs.append)
+                       probe=self.probe, post=self.post, url=self.push.url, log=self.logs.append)
         return Monitor(self.server, **{**options, **overrides})
 
     def minutes(self, count, expected=0):
@@ -183,7 +203,7 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(self.state(), {})
 
     def test_no_device_dry_run_or_error_answer_is_not_sent_without_back(self):
-        for mode in ("no-device", "dry-run", "error"):
+        for mode in ("no-device", "dry-run", "error", "unavailable"):
             with self.subTest(mode=mode):
                 self.push.requests.clear()
                 self.push.mode = mode
@@ -209,6 +229,152 @@ class MonitorTests(unittest.TestCase):
         self.addCleanup(self.push.shutdown)
         self.minutes(10)
         self.assertEqual(len(self.push.requests), 1)
+
+    def test_a_busy_push_service_is_retried_at_the_next_run(self):
+        self.push.mode = "busy"
+        self.up[BOX] = False
+        self.minutes(18)
+        self.assertEqual(self.push.requests, [])
+        self.assertEqual(self.state()["tunnel-box"]["down"], None)
+        self.assertEqual(sum("down push busy" in line and line.endswith("; retried next run") for line in self.logs), 3)
+        self.push.mode = "ok"
+        self.minutes(10)
+        self.assertEqual(len(self.sent("down")), 1)
+        self.assertEqual(self.state()["tunnel-box"]["down"], "sent")
+
+        self.push.mode = "busy"
+        self.up[BOX] = True
+        back = self.now
+        self.minutes(2)
+        self.assertEqual(self.sent("back"), [])
+        self.push.mode = "ok"
+        self.minutes(3)
+        [payload] = self.sent("back")
+        self.assertEqual(payload["body"], f"Connected again since {datetime.fromtimestamp(back):%H:%M}.")
+        self.assertEqual(self.state(), {})
+
+    def test_post_push_reads_the_busy_answer_sent_before_the_request(self):
+        # The push service's full worker slots answer at once, without reading, and close (empire_http.py). A body
+        # too large for the socket buffers makes the send itself fail; the answer is read all the same.
+        for size, attempt in itertools.product((4000, 8_000_000), range(5)):
+            with self.subTest(size=size, attempt=attempt):
+                listener = socket.create_server(("127.0.0.1", 0))
+                self.addCleanup(listener.close)
+
+                def refuse():
+                    connection, _ = listener.accept()
+                    connection.settimeout(0.1)
+                    connection.sendall(b"HTTP/1.0 503 Service Unavailable\r\nConnection: close\r\n"
+                                       b"Content-Length: 0\r\nRetry-After: 1\r\n\r\n")
+                    connection.shutdown(socket.SHUT_WR)
+                    connection.close()
+                threading.Thread(target=refuse, daemon=True).start()
+                url = f"http://127.0.0.1:{listener.getsockname()[1]}/send"
+                outcome, _ = MONITOR["post_push"](url, {"body": "x" * size}, timeout=2)
+                self.assertEqual(outcome, "busy")
+
+    def test_a_refused_back_is_retried_only_while_the_machine_answers(self):
+        self.up[BOX] = False
+        self.minutes(16)
+        self.assertEqual(len(self.sent("down")), 1)
+        self.refuse = True
+        self.up[BOX] = True
+        first = self.now
+        self.minutes(1)
+        self.refuse = False
+        self.minutes(1)  # Still answering: the retry goes out with the first answered check's time.
+        [back] = self.sent("back")
+        self.assertEqual(back["body"], f"Connected again since {datetime.fromtimestamp(first):%H:%M}.")
+        self.assertEqual(self.state(), {})
+
+        self.push.requests.clear()
+        self.up[BOX] = False
+        self.minutes(16)
+        self.refuse = True
+        self.up[BOX] = True
+        self.minutes(1)
+        self.assertIn("tunnel-box: back push refused (connection refused); retried next run", self.logs)
+        self.refuse = False
+        self.up[BOX] = False  # Down again before the retry: no "Connected again" while it is down.
+        self.minutes(30)
+        self.assertEqual((len(self.sent("down")), len(self.sent("back"))), (1, 0))
+        self.assertIn("tunnel-box: failed again before its back push went out; the outage goes on", self.logs)
+        self.assertEqual(self.state()["tunnel-box"]["down"], "sent")
+        self.up[BOX] = True
+        answered = self.now
+        self.minutes(2)
+        [back] = self.sent("back")
+        self.assertEqual(back["body"], f"Connected again since {datetime.fromtimestamp(answered):%H:%M}.")
+        self.assertEqual(back["collapse_id"], self.sent("down")[0]["collapse_id"])
+        self.assertEqual(self.state(), {})
+
+    def test_eligibility_is_checked_again_right_before_each_push(self):
+        # A command finishes while the run's probes are going on: the push it would cross is not sent.
+        changes = {
+            "route off": lambda: self.write("etc/home-front/routes", ROUTES.replace("flat on", "flat off")),
+            "front locked": lambda: self.write("var/lib/home-front/front-locked", "all routes off\n"),
+            "machine undeclared": lambda: self.write("etc/home-front/machines", MACHINES.splitlines()[1] + "\n"),
+            "machine removed": lambda: self.write("etc/shadow", SHADOW.replace(
+                "tunnel-box:!:19000:0:99999:7:::", "tunnel-box:!:19000:0:99999:7::1:")),
+            "quiet window": lambda: self.write("var/lib/home-front/quiet-until", f"{self.now + 600}\n"),
+            "deploy": lambda: self.starts.update({"ares-empire.service": self.uptime}),
+        }
+        for kind in ("down", "back"):
+            for case, change in changes.items():
+                with self.subTest(kind=kind, case=case):
+                    self.setUp()
+                    self.up[BOX] = False
+                    self.minutes(15 if kind == "down" else 16)
+                    self.assertEqual(len(self.push.requests), 0 if kind == "down" else 1)
+                    self.up[BOX] = kind == "back"
+                    self.during_probe = change
+                    self.minutes(1)
+                    if kind == "back" and case == "deploy":
+                        # Grace keeps failed checks from counting; a "back" follows an answered check.
+                        self.assertEqual(len(self.sent("back")), 1)
+                        continue
+                    self.assertEqual(self.sent(kind), [])
+                    self.assertEqual(self.state(), {})
+                    self.assertTrue(self.logs[-1].startswith("tunnel-box: ") and
+                                    self.logs[-1].endswith("its outage ends without a push"), self.logs[-1])
+
+    def test_a_push_holds_the_command_lock_until_its_request_ends(self):
+        def post(url, payload):
+            with (self.root / "run/home-front.lock").open("a") as lock:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # `quiet`, `off` and the others wait.
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)  # `status` does not.
+            return self.post(url, payload)
+        self.up[BOX] = False
+        self.minutes(15)
+        self.assertEqual(self.monitor(post=post).run(), 0)
+        self.assertEqual(len(self.sent("down")), 1)
+
+    def test_a_machines_file_that_differs_from_the_provisioned_account_is_not_watched(self):
+        # sshd lets tunnel-box bind only its provisioned 20101. An edit that was refused or not applied yet must
+        # neither move the check to a port nothing listens on nor push for it.
+        for case, row in (("port", "tunnel-box listen 20001,20102"), ("kind", "tunnel-box open 20001,20101")):
+            with self.subTest(case=case):
+                self.setUp()
+                machines = self.write("etc/home-front/machines", MACHINES.replace("tunnel-box listen 20001,20101", row))
+                self.minutes(20)
+                self.assertEqual(self.push.requests, [])
+                self.assertEqual(self.state(), {})
+                declared = row.split(" ", 1)[1].replace(",", " ")
+                expected = (f"tunnel-box: not watched: /etc/home-front/machines says {declared!r} but the account "
+                            "was provisioned with 'listen 20001 20101'")
+                self.assertEqual(self.logs, [expected] * 20)  # Once per run.
+
+                machines.write_text(MACHINES)
+                self.up[BOX] = False
+                self.minutes(16)
+                self.assertEqual(len(self.sent("down")), 1)
+                machines.write_text(MACHINES.replace("tunnel-box listen 20001,20101", row))
+                self.up[BOX] = True
+                self.minutes(5)  # The outage ends without a push, as when it leaves "expected up".
+                self.assertEqual(self.sent("back"), [])
+                self.assertEqual(self.state(), {})
+                self.assertIn("tunnel-box: no longer expected up; its outage ends without a push", self.logs)
 
     def test_restart_before_and_after_the_down_push(self):
         self.up[BOX] = False
@@ -385,9 +551,18 @@ class MonitorTests(unittest.TestCase):
             threading.Thread(target=answer, daemon=True).start()
             return listener.getsockname()[1]
 
-        for reply, expected in ((b"SSH-2.0-OpenSSH_9.6p1 Debian-3\r\n", True), (None, False),
-                                (b"SSH-2.0-OpenSSH_9.6", False), (b"SSH-1.99-OpenSSH_3.9\r\n", False),
-                                (b"HTTP/1.1 400 Bad Request\r\n", False), (b"\r\nSSH-2.0-late\r\n", False)):
+        lines = b"".join(b"line %d\r\n" % number for number in range(9))
+        for reply, expected in ((b"SSH-2.0-OpenSSH_9.6p1 Debian-3\r\n", True), (b"SSH-2.0-OpenSSH_9.6\n", True),
+                                (b"SSH-2.0-dropbear\r\n", True), (None, False), (b"SSH-2.0-OpenSSH_9.6", False),
+                                (b"SSH-1.99-OpenSSH_3.9\r\n", False), (b"HTTP/1.1 400 Bad Request\r\n", False),
+                                (b"SSH-2.0-\r\n", False), (b"SSH-2.0- comment\r\n", False),
+                                (b"SSH-2.0\r\n", False), (b"SSH-2.0-\tOpenSSH\r\n", False),
+                                # RFC 4253 §4.2: other lines may come first, but none of them starts with "SSH-".
+                                (b"\r\nSSH-2.0-late\r\n", True), (b"Welcome\r\nSSH-2.0-OpenSSH_9.6\r\n", True),
+                                (lines + b"SSH-2.0-OpenSSH_9.6\r\n", True),
+                                (lines + b"line 9\r\nSSH-2.0-OpenSSH_9.6\r\n", False),
+                                (b"x" * 2600 + b"\r\nSSH-2.0-OpenSSH_9.6\r\n", False),
+                                (b"SSH-1.5-old\r\nSSH-2.0-OpenSSH_9.6\r\n", False)):
             with self.subTest(reply=reply):
                 started = time.monotonic()
                 self.assertEqual(ssh_banner(serve(reply), timeout=1), expected)

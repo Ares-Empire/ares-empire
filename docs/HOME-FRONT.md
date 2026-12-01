@@ -22,9 +22,10 @@ The provider's console is the last resort. Keep real addresses, hostnames, and k
 
 2. Run `sudo bash deploy/install-home-front.sh` from the checkout. It installs
    `/usr/local/sbin/home-front`, creates an empty private machines file if needed, and puts the marked Include
-   at the end of `/etc/ssh/sshd_config`. It also installs the server front described below. The only other allowed Include is Debian's
-   `Include /etc/ssh/sshd_config.d/*.conf`. Use plain ASCII filenames and unquoted directive keywords. Resolve any
-   reported `Match` directive or Include placement before retrying.
+   at the end of `/etc/ssh/sshd_config`. It also installs the server front described below. Last, after the front's
+   checks, it installs the [monitor](#monitor) and its units and enables and starts `home-front-monitor.timer`.
+   The only other allowed Include is Debian's `Include /etc/ssh/sshd_config.d/*.conf`. Use plain ASCII filenames
+   and unquoted directive keywords. Resolve any reported `Match` directive or Include placement before retrying.
 
 3. As root, declare each account in `/etc/home-front/machines` (mode `0600`). See [example machines](../home-front/machines).
    Each line contains `account kind port[,port...] [alive=secondsxcount]`. Service ports are 20001–20099 and
@@ -230,7 +231,10 @@ taking that lock.
 `home-front-monitor` pushes to the owner when a home machine has lost its tunnel to this server, for example after a
 power cut at home. It must never push without a real outage: a late push is preferred to a false one. The installer
 copies it next to `home-front` as `/usr/local/sbin/home-front-monitor`, installs `home-front-monitor.service` and
-`home-front-monitor.timer`, and enables the timer, which runs it once a minute. Log: `journalctl -u home-front-monitor`.
+`home-front-monitor.timer`, and enables and starts the timer, which runs it once a minute. This is the installer's last
+step, after the front is installed and checked, and a refused install leaves it out. If the step fails, the installer
+reports it and exits 1, the SSH policy and the front stay as installed and checked, and a rerun after the fix completes
+it. Log: `journalctl -u home-front-monitor`.
 
 ### Configure
 
@@ -254,13 +258,22 @@ name. An unreadable or invalid file fails the run, which logs the reason and sen
 
 A machine is watched only while it is expected up:
 
-- it is a `listen` account in the machines file with an SSH port in 20101–20199 (20101 for the box);
+- it is a `listen` account with an SSH port in 20101–20199 (20101 for the box);
 - at least one of its routes is `on` and served, the same check `status` makes;
+- its line in the machines file gives the same kind and ports as its provisioned account;
 - the front lock does not exist;
 - no quiet window is open.
 
-Each minute the monitor connects to `127.0.0.1` on the machine's SSH ports. The check passes when one of them sends an
-`SSH-2.0-` identification line within 10 seconds. A port that accepts the connection and stays silent fails.
+Kind and ports come from the provisioned account (its home-front comment in `/etc/passwd`), which sshd's `PermitListen`
+and route authorization also use. The machines file can hold an edit that `render` refused or that is not applied yet.
+While its line differs, the machine is not watched and each run logs that once, so a port sshd never lets the machine
+bind is never checked.
+
+Each minute the monitor connects to `127.0.0.1` on the machine's SSH ports. The check passes when one of them sends,
+within 10 seconds, an identification line: `SSH-2.0-`, then a non-empty software version, then optional comments
+([RFC 4253 §4.2](https://www.rfc-editor.org/rfc/rfc4253#section-4.2)). Other lines may come first, up to 10 lines and
+2560 bytes in all; the first line that starts with `SSH-` decides. A port that accepts the connection and stays silent
+fails.
 The check reaches the machine's own sshd and closes before authenticating, so that sshd logs one closed connection a
 minute. By OpenSSH's documented defaults (9.8 and later), `PerSourcePenalties` refuses a source only once 15 seconds of
 penalties have accrued, and such a connection adds 1 second that has run out before the next check.
@@ -268,6 +281,11 @@ penalties have accrued, and such a connection adds 1 second that has run out bef
 Leaving "expected up" ends an outage without a push, also after a "down" push. Before a shutdown of unknown length,
 run `home-front off` for each of the machine's routes (`status` lists them). For short planned work, open a quiet
 window.
+
+Right before each push the monitor checks again, under `/run/home-front.lock`, that the machine is still expected up
+and, for a "down", that no grace window below has begun. If not, it sends nothing and the outage ends as above. It holds
+the lock until the request ends, so a command that lands while a run checks stops the push it would have crossed, and
+one given while a push is in flight waits for it (the request gives up after 10 seconds without progress).
 
 ### Quiet window
 
@@ -283,9 +301,10 @@ again since 14:32." follows, quietly, and replaces it in Notification Center. Ge
 are the server's local time, with the date when it is not today.
 
 Failed checks are not counted in the 15 minutes after the server boots, after `ares-empire.service` last started (every
-Aresync deploy restarts it) and after `haproxy.service` last started (`off`, `reconcile` and the installer restart it).
-The monitor reads these start times from systemd. A failed check in such a window, or a gap of more than three minutes
-between counted checks, starts the count again.
+Aresync deploy restarts it) and after `haproxy.service` last started (`off` and `reconcile` restart it). The monitor
+reads these start times from systemd. A failed check in such a window, or a gap of more than three minutes between
+counted checks, starts the count again. Running the installer starts no grace window while a route is on: it restarts
+HAProxy only while every route is off, when nothing is watched, and it never restarts `ares-empire.service`.
 
 ### States
 
@@ -294,14 +313,22 @@ check and the state of its two pushes, "down" and then "back". Every change is l
 
 | State | Meaning |
 | --- | --- |
-| none | Not sent. After a refused connection to the push service the push returns here, and the next run tries again. |
+| none | Not sent. After a refused connection or a busy answer (below) it returns here; the next run tries again. |
 | `submitting` | Written before the request. |
 | `sent` | Confirmed: HTTP 200, `dry_run` false and `sent` at least 1. |
 | `not sent` | An error answer, `sent` 0 (no device) or a dry run. Not repeated. |
 | `unknown` | No reply, or `submitting` found when a run starts. Counts as sent and is never repeated. |
 
+A busy answer is HTTP 503 with `Retry-After`, which the push service sends before it reads the request
+([PUSH.md](PUSH.md), its worker slots). The design retries only a refused connection because any other failure may come
+after the push service took the request, and a retry could then deliver a second push. A busy answer, like a refused
+connection, proves the request was never processed, so retrying it still sends at most one push. Any other 503 is
+`not sent`.
+
 "Back" follows only a "down" that is `sent`. At the first passing check the outage closes at once when no "back" is
-owed (no "down" push, or "down" `not sent` or `unknown`). Otherwise it closes once "back" has an outcome.
+owed (no "down" push, or "down" `not sent` or `unknown`). Otherwise it closes once "back" has an outcome. A "back" to be
+retried goes out only while the machine answers. If the machine fails again first, the outage goes on with its "down"
+standing, no failed check is counted, and "back" waits for the next passing check, whose time it gives.
 
 A missing or unreadable `monitor.json` is read as if every watched machine had a "down" push in state `unknown`. No
 "down" is sent until the machine has answered once; after that it is watched as usual. So a lost file can never cause a
@@ -315,6 +342,37 @@ second "down" for one outage.
   again.
 - An outage still open when the server boots, an `ares-empire` deploy runs or the front restarts is counted again from
   the end of that window. Its push gives the first failed check after the window as the start.
+
+### Known limits
+
+Each with its trigger and its harm.
+
+- **A quiet window no run sees.** Trigger: a window opened and ended within one minute, `quiet 1` given just after a
+  run, or runs skipped. Harm: the window neither resets a count nor ends an outage, so a push can follow right after the
+  planned work, for 15 minutes of failed checks or a "down" sent before the window.
+- **A restart during a run's probes.** Trigger: a deploy or front restart while a run checks. Harm: that run counts one
+  failed check inside the new grace window; the "down" checks grace again before it is sent, and the next run starts the
+  count again, so nothing is sent early.
+- **Wall-clock steps and the 15-minute count.** Trigger: a wall-clock step while a count runs or a quiet window is open
+  (NTP clients normally step only at boot, inside the boot grace). Harm: a forward step of one to two minutes brings a
+  "down" one or two checks early (after 13 or 14 real minutes); a larger forward step or any backward step starts the
+  count again; a step moves a quiet window's real end by its size. The time of a check is read after its probes, so
+  the check 15 minutes after the first can measure just under 900 seconds and the push comes one check later.
+- **Missed checks joining two outages.** Trigger: a recovery between two checks, up to three minutes long when runs are
+  missed (a stuck run, a held lock, a timer hiccup). Harm: nobody sees the recovery, so the two outages count as one and
+  the "down" can go out as soon as the second starts, dated from the first. Every counted check failed.
+- **Hand-edited impossible states.** Trigger: an edit of `monitor.json` that keeps its shape but writes a state the
+  monitor never writes, such as "down" `sent` without a first failed check or a time out of range. Harm: one wrong
+  "back", or every run failing until the file is fixed or removed. Removing it is the safe reading above.
+- **`quiet-until` is trusted as written by root.** Trigger: a hand edit, or `quiet` run while the clock was far ahead.
+  Harm: no machine is watched until that time, and an open window is not logged. `home-front quiet 0` ends it.
+- **A broken config or state stops the monitor with only a journal line.** Trigger: an invalid `monitor.conf`, an
+  unreadable `quiet-until`, machines, routes or account record, a state directory with the wrong owner or mode, or
+  systemd start times that cannot be read (failed checks are then never counted). Harm: nothing is watched and no
+  push says so. The lead checks `journalctl -u home-front-monitor` after installing and after each config change.
+- **The real systemd grace and clock paths are untested.** Trigger: the tests inject the clocks and the units' start
+  times, so reading `systemctl show`, the boot grace, the timer and the units run only on the server. Harm: a mistake
+  there shows only on the server. The lead's rehearsal (design 340, P8 step 3) covers them.
 
 
 ## Server acceptance
