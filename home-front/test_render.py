@@ -20,6 +20,7 @@ POLICY = runpy.run_path(str(HERE / "home-front"))
 parse = POLICY["parse_machines"]
 render = POLICY["render"]
 Error = POLICY["Error"]
+MONITOR_TIMER = POLICY["MONITOR_UNITS"][1]  # The installer enables it before the front checks; it is not HAProxy.
 
 FIXTURES = """\
 tunnel-test listen 20097,20099,20199
@@ -80,6 +81,13 @@ if (command in ("dpkg-query", "ufw", "haproxy", "kill", "tls-client-hello")
         or (command == "pgrep" and args == ["-x", "haproxy"])):
     script = os.environ["TEST_FRONT_SCRIPT"]
     os.execv(sys.executable, [sys.executable, script, "--runner", command, *args])
+
+if command == "systemctl" and args[-1:] == ["home-front-monitor.timer"]:
+    assert args == ["enable", "--now", "home-front-monitor.timer"]
+    for name in ("usr/local/sbin/home-front-monitor", "etc/systemd/system/home-front-monitor.service",
+                 "etc/systemd/system/home-front-monitor.timer"):
+        assert (root / name).is_file(), name
+    sys.exit(0)
 
 if command == "systemctl":
     if args[0] == "show":
@@ -398,10 +406,19 @@ class ScratchTests(unittest.TestCase):
         self.assertEqual(self.main.read_text(), original + POLICY["MARKER"] + "\n" + POLICY["INCLUDE"] + "\n")
         self.assertEqual((self.root / "etc/ssh/home-tunnel/match.conf").read_text(), render(parse(FIXTURES)))
         self.assertEqual((self.root / "usr/local/sbin/home-front").read_bytes(), (HERE / "home-front").read_bytes())
+        monitor = self.root / "usr/local/sbin/home-front-monitor"
+        self.assertEqual(monitor.read_bytes(), (HERE / "home-front-monitor").read_bytes())
+        self.assertEqual(monitor.stat().st_mode & 0o777, 0o755)
+        for name in POLICY["MONITOR_UNITS"]:
+            self.assertEqual((self.root / "etc/systemd/system" / name).read_bytes(),
+                             (HERE.parent / "deploy/systemd" / name).read_bytes())
         snapshots = list((self.root / "var/lib/home-front/sshd-before").glob("*/*.conf"))
         self.assertEqual(len(snapshots), 4)
         self.assertTrue(all(path.read_text() == ROOT_SETTINGS for path in snapshots))
         calls = self.calls()
+        enable = ["", "systemctl", "enable", "--now", "home-front-monitor.timer"]
+        self.assertEqual(calls.count(enable), 2)
+        self.assertLess(calls.index(["", "systemctl", "daemon-reload"]), calls.index(enable))
         self.assertEqual(sum(entry[1:3] == ["sshd", "-t"] for entry in calls), 4)
         for name in ("tunnel-test", "jump-test"):
             for address in ("192.0.2.1", "127.0.0.1", ADMIN[0][1]):
@@ -433,8 +450,10 @@ class ScratchTests(unittest.TestCase):
         self.assertLess(calls.index(["", "systemctl", "daemon-reload"]),
                         calls.index(["", "systemctl", "show", "-p", "LoadState", "haproxy.service"]))
         self.assertFalse(any(call[1] in ("apt-get", "ufw") or
-                             (call[1] == "systemctl" and call[2] in ("enable", "start", "restart", "disable"))
+                             (call[1] == "systemctl" and call[2] in ("enable", "start", "restart", "disable")
+                              and call[-1] != MONITOR_TIMER)
                              for call in calls))
+        self.assertIn(["", "systemctl", "enable", "--now", "home-front-monitor.timer"], calls)
         for relative in ("etc/home-front/config", "etc/home-front/routes", "etc/haproxy/haproxy.cfg"):
             self.assertFalse((self.root / relative).exists(), relative)
 
@@ -580,7 +599,8 @@ class ScratchTests(unittest.TestCase):
                 self.assertEqual(mask.readlink(), Path("/dev/null"))
         calls = self.calls()
         changes = ("start", "restart", "enable", "disable", "mask", "unmask")
-        self.assertFalse(any(call[1] == "systemctl" and call[2] in changes for call in calls))
+        self.assertFalse(any(call[1] == "systemctl" and call[2] in changes and call[-1] != MONITOR_TIMER
+                             for call in calls))
 
     def test_installer_refuses_ingress_when_restarted_empty_front_answers_tls(self):
         self.env["FRONT_FAULTS"] = "tls-answer"
@@ -616,7 +636,8 @@ class ScratchTests(unittest.TestCase):
                 self.assertLess(disable, calls.index(["", "systemctl", "is-active", "haproxy.service"]))
                 self.assertLess(disable, calls.index(["", "ss", "-H", "-ltn"]))
                 self.assertFalse(any(call[1] == "ufw" or
-                                     (call[1] == "systemctl" and call[2] in ("restart", "enable"))
+                                     (call[1] == "systemctl" and call[2] in ("restart", "enable")
+                                      and call[-1] != MONITOR_TIMER)
                                      for call in calls))
                 for query, status in (("is-enabled", "disabled"), ("is-active", "inactive")):
                     check = self.run_command(runner, "systemctl", query, "haproxy.service")
