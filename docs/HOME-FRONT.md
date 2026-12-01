@@ -285,7 +285,16 @@ window.
 Right before each push the monitor checks again, under `/run/home-front.lock`, that the machine is still expected up
 and, for a "down", that no grace window below has begun. If not, it sends nothing and the outage ends as above. It holds
 the lock until the request ends, so a command that lands while a run checks stops the push it would have crossed, and
-one given while a push is in flight waits for it (the request gives up after 10 seconds without progress).
+one given while a push is in flight waits for it. Each wait there is bounded:
+
+- the grace check before a "down" reads two start times from systemd, each with a 5-second timeout. If one runs out,
+  nothing is sent and the outage ends, as in a grace window;
+- the request has one 20-second deadline for connecting, sending and reading the whole answer. Past it the push is
+  `unknown`, since it may have been delivered.
+
+So `off`, `quiet` and the installer wait at most about 30 seconds for a push in flight: 10 seconds of systemd reads and
+the 20-second request, plus reading the machines, routes and account files. Otherwise the monitor holds the lock only
+while it reads those files.
 
 ### Quiet window
 
@@ -317,7 +326,7 @@ check and the state of its two pushes, "down" and then "back". Every change is l
 | `submitting` | Written before the request. |
 | `sent` | Confirmed: HTTP 200, `dry_run` false and `sent` at least 1. |
 | `not sent` | An error answer, `sent` 0 (no device) or a dry run. Not repeated. |
-| `unknown` | No reply, or `submitting` found when a run starts. Counts as sent and is never repeated. |
+| `unknown` | No whole reply within the 20-second deadline, or `submitting` found when a run starts. Counts as sent and is never repeated. |
 
 A busy answer is HTTP 503 with `Retry-After`, which the push service sends before it reads the request
 ([PUSH.md](PUSH.md), its worker slots). The design retries only a refused connection because any other failure may come
@@ -326,9 +335,11 @@ connection, proves the request was never processed, so retrying it still sends a
 `not sent`.
 
 "Back" follows only a "down" that is `sent`. At the first passing check the outage closes at once when no "back" is
-owed (no "down" push, or "down" `not sent` or `unknown`). Otherwise it closes once "back" has an outcome. A "back" to be
-retried goes out only while the machine answers. If the machine fails again first, the outage goes on with its "down"
-standing, no failed check is counted, and "back" waits for the next passing check, whose time it gives.
+owed (no "down" push, or "down" `not sent` or `unknown`). Otherwise it closes once "back" has an outcome (`sent`, `not
+sent` or `unknown`), also when the run that sent it stopped before it removed the outage: the next run closes it, and a
+failed check after that starts a new outage with its own count and its own "down". A "back" to be retried goes out only
+while the machine answers. If the machine fails again first, the outage goes on with its "down" standing, no failed
+check is counted, and "back" waits for the next passing check, whose time it gives.
 
 A missing or unreadable `monitor.json` is read as if every watched machine had a "down" push in state `unknown`. No
 "down" is sent until the machine has answered once; after that it is watched as usual. So a lost file can never cause a
@@ -355,12 +366,24 @@ Each with its trigger and its harm.
   count again, so nothing is sent early.
 - **Wall-clock steps and the 15-minute count.** Trigger: a wall-clock step while a count runs or a quiet window is open
   (NTP clients normally step only at boot, inside the boot grace). Harm: a forward step of one to two minutes brings a
-  "down" one or two checks early (after 13 or 14 real minutes); a larger forward step or any backward step starts the
-  count again; a step moves a quiet window's real end by its size. The time of a check is read after its probes, so
-  the check 15 minutes after the first can measure just under 900 seconds and the push comes one check later.
+  "down" one or two checks early (after 13 or 14 real minutes); a larger forward step starts the count again. A
+  backward step no longer than the time since the previous counted check (one minute, or up to the three-minute gap
+  limit after missed runs) keeps the outage and delays the "down" by the step's length, to the next check; a longer
+  one starts the count again. A step moves a quiet window's real end by its size. The time of a check is read after
+  its probes, so the check 15 minutes after the first can measure just under 900 seconds and the push comes one check
+  later.
 - **Missed checks joining two outages.** Trigger: a recovery between two checks, up to three minutes long when runs are
   missed (a stuck run, a held lock, a timer hiccup). Harm: nobody sees the recovery, so the two outages count as one and
   the "down" can go out as soon as the second starts, dated from the first. Every counted check failed.
+- **A probe result one lock wait old.** Trigger: a command holds `/run/home-front.lock` (the installer, `on`, `route`,
+  `reconcile`) while a run is about to push, and the tunnel goes down or comes back during that wait. Harm: the push
+  goes out on the probe from before the wait. A "down" still follows 15 minutes of failed checks, so it is no false
+  alarm, and the next run's passing check sends "back". A "back" gives a time when the machine did answer; if it has
+  failed again, that outage gets its own "down" after 15 minutes.
+- **A few malformed greetings pass the banner check.** Trigger: a port that sends an identification line RFC 4253
+  forbids: a hyphen in the software version, a NUL in the comments, or a line longer than 255 bytes. Harm: the check
+  counts that port as answering, which at worst holds back a "down" while it sends such a line. The box's sshd never
+  does.
 - **Hand-edited impossible states.** Trigger: an edit of `monitor.json` that keeps its shape but writes a state the
   monitor never writes, such as "down" `sent` without a first failed check or a time out of range. Harm: one wrong
   "back", or every run failing until the file is fixed or removed. Removing it is the safe reading above.
@@ -368,8 +391,9 @@ Each with its trigger and its harm.
   Harm: no machine is watched until that time, and an open window is not logged. `home-front quiet 0` ends it.
 - **A broken config or state stops the monitor with only a journal line.** Trigger: an invalid `monitor.conf`, an
   unreadable `quiet-until`, machines, routes or account record, a state directory with the wrong owner or mode, or
-  systemd start times that cannot be read (failed checks are then never counted). Harm: nothing is watched and no
-  push says so. The lead checks `journalctl -u home-front-monitor` after installing and after each config change.
+  systemd start times that cannot be read within 5 seconds (failed checks are then never counted). Harm: nothing is
+  watched and no push says so. The lead checks `journalctl -u home-front-monitor` after installing and after each
+  config change.
 - **The real systemd grace and clock paths are untested.** Trigger: the tests inject the clocks and the units' start
   times, so reading `systemctl show`, the boot grace, the timer and the units run only on the server. Harm: a mistake
   there shows only on the server. The lead's rehearsal (design 340, P8 step 3) covers them.
