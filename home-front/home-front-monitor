@@ -1,0 +1,402 @@
+#!/usr/bin/env python3
+"""Push to the owner when a home machine's SSH tunnel to this server stays down (docs/HOME-FRONT.md, Monitor)."""
+
+import configparser
+from datetime import datetime
+import fcntl
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import socket
+import subprocess
+import sys
+import time
+from urllib.parse import urlsplit
+
+# Reuse the CLI's parsers, account checks, paths and atomic writes. The installer puts it next to this file.
+CLI = runpy.run_path(str(Path(__file__).resolve().with_name("home-front")))
+Error, File, Server, NAME = (CLI[name] for name in ("Error", "File", "Server", "NAME"))
+MACHINES, recorded_machine = CLI["MACHINES"], CLI["recorded_machine"]
+CONFIG = "/etc/home-front/monitor.conf"
+STATE = f"{CLI['STATE']}/monitor.json"
+LOCK = "/run/home-front-monitor.lock"
+PUSH_URL = "http://127.0.0.1:8096/send"
+APP = "de.ares-empire.aresus"
+THRESHOLD = GRACE = 15 * 60  # seconds
+MAX_GAP = 3 * 60  # A longer pause between counted failed checks starts the count again.
+# Every deploy restarts ares-empire.service (aresync's hook). `off` and `reconcile` restart HAProxy, and so does the
+# installer, but only while every route is off (with a route on it leaves the running front as it is).
+GRACE_UNITS = (("ares-empire.service", "an ares-empire deploy"), (CLI["FRONT_UNIT"], "a front restart"))
+# RFC 4253 §4.2: the server may send other lines before its identification line "SSH-2.0-softwareversion [comments]".
+BANNER_LINES, BANNER_BYTES = 10, 2560
+IDENTIFICATION = re.compile(rb"SSH-2\.0-[\x21-\x7e]+(?: [^\r\n]*)?")
+# While the monitor holds /run/home-front.lock, `off`, `quiet` and the installer wait for it, so each wait it has there
+# is bounded (docs/HOME-FRONT.md: at most about 30 seconds per push).
+PUSH_DEADLINE = 20  # seconds for the whole request: connect, send and the full answer
+SYSTEMCTL_TIMEOUT = 5  # seconds for each read of a unit's start time
+# The push service never processed these: a refused connection, or its busy answer (docs/PUSH.md: 503 with
+# Retry-After, sent before it reads the request). The push stays owed and the next run sends it again.
+RETRIED = ("refused", "busy")
+OUTCOMES = ("sent", "not sent", "unknown")
+PUSHES = (None, "submitting", *OUTCOMES)
+FIELDS = {"since", "last", "down", "back", "back_since"}
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+ERRORS = (Error, OSError, ValueError, subprocess.SubprocessError)
+
+
+def ssh_banner(port, timeout=10):
+    """Whether 127.0.0.1:port sends an SSH-2.0 identification line with a software version within the timeout.
+
+    Other lines may come first (RFC 4253 §4.2), up to BANNER_LINES lines and BANNER_BYTES bytes in all. The first
+    line that starts with "SSH-" decides."""
+    deadline = time.monotonic() + timeout
+    data = b""
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=timeout) as connection:
+            while True:
+                *lines, _ = data.split(b"\n")
+                for line in lines[:BANNER_LINES]:
+                    if line.startswith(b"SSH-"):
+                        return IDENTIFICATION.fullmatch(line.removesuffix(b"\r")) is not None
+                if len(lines) >= BANNER_LINES or len(data) >= BANNER_BYTES:
+                    return False
+                connection.settimeout(max(0.001, deadline - time.monotonic()))
+                chunk = connection.recv(BANNER_BYTES - len(data))
+                if not chunk:
+                    return False
+                data += chunk
+    except OSError:
+        return False
+
+
+class DeadlineSocket(socket.socket):
+    """A TCP socket whose connect, sends and receives all end at one deadline on the monotonic clock.
+
+    A plain socket timeout limits each step on its own, so an answer that keeps trickling in never times out."""
+
+    def __init__(self, deadline):
+        super().__init__(socket.AF_INET, socket.SOCK_STREAM)
+        self.deadline = deadline
+
+    def wait(self):
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("the request's deadline has passed")
+        self.settimeout(left)
+
+    def connect(self, address):
+        self.wait()
+        super().connect(address)
+
+    def sendall(self, data, *args):
+        self.wait()
+        super().sendall(data, *args)
+
+    def send(self, data, *args):
+        self.wait()
+        return super().send(data, *args)
+
+    def recv_into(self, buffer, *args):
+        self.wait()
+        return super().recv_into(buffer, *args)
+
+
+class DeadlineConnection(http.client.HTTPConnection):
+    """An HTTP connection on a DeadlineSocket: http.client sends with sendall and reads the answer with recv_into."""
+
+    def __init__(self, host, port, deadline):
+        super().__init__(host, port)
+        self.deadline = deadline
+
+    def connect(self):
+        self.sock = DeadlineSocket(self.deadline)
+        self.sock.connect((self.host, self.port))
+
+
+def post_push(url, payload, timeout=PUSH_DEADLINE):
+    """Send one push and return (outcome, detail). Connecting, sending and reading the whole answer share one deadline,
+    `timeout` seconds from now; past it the outcome is unknown. Only an outcome in RETRIED proves the push service
+    never saw the request."""
+    target = urlsplit(url)
+    connection = DeadlineConnection(target.hostname, target.port, time.monotonic() + timeout)
+    try:
+        try:
+            connection.connect()
+        except ConnectionRefusedError:
+            return "refused", "connection refused"
+        try:
+            connection.request("POST", target.path, json.dumps(payload).encode(),
+                               {"Content-Type": "application/json"})
+        except OSError:
+            pass  # A busy push service answers and closes before reading the request; its answer may still arrive.
+        response = connection.getresponse()
+        status, body = response.status, response.read(65536)
+        retry_after = response.getheader("Retry-After")
+    except (OSError, http.client.HTTPException) as error:
+        return "unknown", f"no reply: {error!r}"
+    finally:
+        connection.close()
+    if status == 503 and retry_after is not None:
+        return "busy", "HTTP 503 with Retry-After: the push service was busy and did not read the request"
+    if status != 200:
+        return ("not sent" if 400 <= status < 600 else "unknown"), f"HTTP {status}"
+    try:
+        answer = json.loads(body)
+        sent, dry_run = answer["sent"], answer["dry_run"]
+    except (ValueError, TypeError, KeyError):
+        sent = dry_run = None
+    if type(sent) is not int or type(dry_run) is not bool:
+        return "unknown", "unreadable answer"
+    if dry_run or sent < 1:
+        return "not sent", "dry run" if dry_run else "no device reached"
+    return "sent", f"{sent} device(s)"
+
+
+def moment(at, now):
+    """The server's local time in English and German, with the day when it is not today."""
+    then = datetime.fromtimestamp(at)
+    if then.date() == datetime.fromtimestamp(now).date():
+        return f"{then:%H:%M}", f"{then:%H:%M}"
+    return f"{then.day} {MONTHS[then.month - 1]} {then:%H:%M}", f"{then:%d.%m.} {then:%H:%M}"
+
+
+def new_outage(since=None, down=None):
+    return {"since": since, "last": since, "down": down, "back": None, "back_since": None}
+
+
+def parse_state(data):
+    state = json.loads(data)
+    accounts = state.get("accounts") if isinstance(state, dict) else None
+    if not isinstance(accounts, dict) or not all(
+            NAME.fullmatch(name) and isinstance(outage, dict) and set(outage) == FIELDS
+            and outage["down"] in PUSHES and outage["back"] in PUSHES
+            and all(outage[key] is None or type(outage[key]) is int for key in ("since", "last", "back_since"))
+            for name, outage in accounts.items()):
+        raise ValueError("unexpected contents")
+    return accounts
+
+
+class Monitor:
+    def __init__(self, server, *, clock=time.time, uptime=time.monotonic, started=None, probe=ssh_banner,
+                 post=post_push, url=PUSH_URL, log=None):
+        self.server, self.clock, self.uptime, self.probe, self.post, self.url = server, clock, uptime, probe, post, url
+        self.started = started or self.unit_started
+        self.log = log or (lambda line: print(line, flush=True))
+        self.state = {}
+
+    def unit_started(self, unit):
+        # Seconds since boot on the monotonic clock systemd stamps units with. 0 when the unit never started.
+        output = self.server.run("systemctl", "show", "--value", "-p", "ActiveEnterTimestampMonotonic", unit,
+                                 timeout=SYSTEMCTL_TIMEOUT).stdout
+        return int(output.strip()) / 1e6
+
+    def grace(self):
+        """Why a failed check is not counted now, or None. The boot is zero on systemd's monotonic clock."""
+        uptime = self.uptime()
+        if uptime < GRACE:
+            return "the server's boot"
+        for unit, reason in GRACE_UNITS:
+            try:
+                started = self.started(unit)
+            except ERRORS as error:
+                return f"{unit} start time unreadable: {error}"
+            if uptime - started < GRACE:
+                return reason
+        return None
+
+    def config(self):
+        """The recipient's account id and the display names, or None while monitor.conf does not exist."""
+        if not self.server.present(CONFIG):
+            return None
+        parser = configparser.ConfigParser(interpolation=None)
+        try:
+            parser.read_string(self.server.private_text(CONFIG), source=CONFIG)
+        except configparser.Error as error:
+            raise Error(str(error)) from error
+        sections = {name: dict(parser[name]) for name in parser.sections()}
+        push, names = sections.pop("push", {}), sections.pop("names", {})
+        if (parser.defaults() or sections or set(push) != {"to"}
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", push["to"])):
+            raise Error(f"{CONFIG}: expected [push] with to = <account id> and an optional [names] section")
+        for account, display in names.items():
+            if not NAME.fullmatch(account) or not 0 < len(display) <= 64 or not display.isprintable():
+                raise Error(f"{CONFIG}: [names] {account}: expected an account and a name of 1 to 64 characters")
+        return push["to"], names
+
+    def expected(self):
+        """Each machine expected up now, with its SSH forward ports, and each machine left out because the machines
+        file and its provisioned account disagree. The caller holds the CLI's lock."""
+        server = self.server
+        machines = server.machines()
+        routes = server.routes(optional=True).values()
+        quiet = server.quiet_until()
+        if server.front_locked() or (quiet is not None and self.clock() < quiet):
+            return {}, {}
+        served = {route.account for route in routes if route.state == "on" and server.route_denial(route) is None}
+        watched, differing = {}, {}
+        for name in sorted(served & set(machines)):
+            # sshd's PermitListen and route_denial follow the account's provisioned record. The machines file can
+            # hold an edit that was refused or not applied yet, so a port only the file names is never probed.
+            recorded = recorded_machine(name, server.local_record("passwd", name)[4])
+            if machines[name].account_policy != recorded.account_policy:
+                differing[name] = (machines[name], recorded)
+                continue
+            ports = [port for port in recorded.ports if 20101 <= port <= 20199]
+            if recorded.kind == "listen" and ports:
+                watched[name] = ports
+        return watched, differing
+
+    def watched(self):
+        """Each machine expected up, with its SSH forward ports. Read under the CLI's shared lock, as status does."""
+        with self.server.locked(shared=True):
+            watched, differing = self.expected()
+        for name, (declared, recorded) in differing.items():
+            self.log(f"{name}: not watched: {MACHINES} says {declared.account_policy.removeprefix('home-front ')!r}"
+                     f" but the account was provisioned with {recorded.account_policy.removeprefix('home-front ')!r}")
+        return watched
+
+    def load(self, watched):
+        try:
+            record = File.read(self.server.path(STATE))
+            if record is None:
+                raise Error("missing")
+            if record.owner[0] != self.server.owner[0] or record.mode != 0o600:
+                raise Error("expected an operator-owned file with mode 0600")
+            state = parse_state(record.data)
+        except (Error, OSError, ValueError) as error:
+            # Safe reading: a lost record may hide a "down" push already sent. Never send a second one.
+            self.log(f"{STATE}: {error}. Each watched machine counts as alerted (down unknown) until it answers")
+            return {name: new_outage(down="unknown") for name in watched}
+        for name, outage in list(state.items()):
+            for kind in ("down", "back"):
+                if outage[kind] == "submitting":
+                    outage[kind] = "unknown"
+                    self.log(f"{name}: {kind} push was left submitting: unknown, counted as sent")
+            if outage["back"] in OUTCOMES:
+                # The run that sent "back" stopped before it removed the outage. The outage closed with that push, so
+                # a failed check from now on starts a new one with its own count and its own "down".
+                self.log(f"{name}: outage closed (back {outage['back']})")
+                del state[name]
+        return state
+
+    def save(self):
+        self.server.storage(CLI["STATE"], 0o700)
+        data = json.dumps({"accounts": self.state}, indent=1, sort_keys=True) + "\n"
+        File(data.encode(), 0o600, self.server.owner).write(self.server.path(STATE))
+
+    def run(self):
+        config = self.config()
+        if config is None:
+            self.log(f"{CONFIG} is missing: nothing is sent")
+            return 0
+        self.recipient, self.names = config
+        watched = self.watched()
+        self.state = self.load(watched)
+        for name in sorted(set(self.state) - set(watched)):
+            self.log(f"{name}: no longer expected up; its outage ends without a push")
+            del self.state[name]
+        grace = self.grace() if watched else None
+        for name, ports in sorted(watched.items()):
+            self.check(name, ports, grace)
+        self.save()
+        return 0
+
+    def check(self, name, ports, grace):
+        outage = self.state.get(name)
+        healthy = any(self.probe(port) for port in ports)
+        now = int(self.clock())
+        if outage and outage["down"] == "sent":
+            if healthy:
+                # "Back" is owed from the first answered check on. A push the service never processed is retried,
+                # but only while the machine answers.
+                if outage["back_since"] is None:
+                    outage["back_since"] = now
+                if outage["back"] is None:
+                    self.push(name, "back", ports)
+                if name in self.state and outage["back"] in OUTCOMES:
+                    self.log(f"{name}: outage closed")
+                    del self.state[name]
+            elif outage["back_since"] is not None:
+                # It failed again before its "back" went out (a refused or busy one is retried only while the machine
+                # answers): the owner still reads it as down, so the outage goes on and "back" waits for the next
+                # answered check, with that check's time. A "back" with an outcome closed the outage in load().
+                self.log(f"{name}: failed again before its back push went out; the outage goes on")
+                outage["back_since"] = None
+        elif healthy:
+            if outage:
+                self.log(f"{name}: answers again; outage closed, no back push owed (down {outage['down']})")
+                del self.state[name]
+        elif outage and outage["down"] is not None:
+            pass  # Pushed, or counted as pushed: wait until it answers.
+        elif grace:
+            self.log(f"{name}: failed check not counted ({grace})")
+            self.state.pop(name, None)
+        else:
+            if (outage is None or outage["since"] is None or outage["last"] is None
+                    or not 0 <= now - outage["last"] <= MAX_GAP):
+                outage = self.state[name] = new_outage(since=now)
+                self.log(f"{name}: first counted failed check")
+            outage["last"] = now
+            if now - outage["since"] >= THRESHOLD:
+                self.push(name, "down", ports)
+
+    def push(self, name, kind, ports):
+        # A command can change what is expected while the probes run. Check again under the CLI's lock and keep it
+        # until the request has ended, so `quiet`, `off` and the other commands land either before or after a push.
+        with self.server.locked(shared=True):
+            watched, _ = self.expected()
+            if watched.get(name) != ports:
+                self.log(f"{name}: no longer expected up; its outage ends without a push")
+                del self.state[name]
+                return
+            # Grace keeps failed checks from counting, so it stops a "down". A "back" follows an answered check.
+            grace = self.grace() if kind == "down" else None
+            if grace:
+                self.log(f"{name}: failed check not counted ({grace}); its outage ends without a push")
+                del self.state[name]
+                return
+            self.submit(name, kind)
+
+    def submit(self, name, kind):
+        outage = self.state[name]
+        en, de = moment(outage["since" if kind == "down" else "back_since"], self.clock())
+        if kind == "down":
+            body = f"No connection to the server since {en}.", f"Keine Verbindung zum Server seit {de}."
+        else:
+            body = f"Connected again since {en}.", f"Seit {de} wieder verbunden."
+        payload = {"app": APP, "to": {"user": self.recipient}, "title": self.names.get(name, name),
+                   "body": body[0], "localized": {"de": {"body": body[1]}}, "thread": "home-front",
+                   "collapse_id": f"home-front-{name}-{outage['since']}"}
+        if kind == "back":
+            payload["interruption"] = "passive"
+        outage[kind] = "submitting"
+        self.save()  # Before the request: a crash from here on reads as unknown and is never repeated.
+        self.log(f"{name}: {kind} push submitting")
+        outcome, detail = self.post(self.url, payload)
+        outage[kind] = None if outcome in RETRIED else outcome
+        self.save()
+        self.log(f"{name}: {kind} push {outcome} ({detail})" + ("; retried next run" if outcome in RETRIED else ""))
+
+
+def main():
+    try:
+        server = Server(os.environ.get("HOME_FRONT_ROOT", "/"), os.environ.get("HOME_FRONT_RUNNER"))
+        if server.root == Path("/") and os.geteuid() != 0:
+            raise Error("run home-front-monitor as root")
+        with server.path(LOCK).open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print("home-front-monitor: another run is in progress", flush=True)
+                return 0
+            return Monitor(server).run()
+    except ERRORS as error:
+        print(f"home-front-monitor: {error}", file=sys.stderr, flush=True)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
