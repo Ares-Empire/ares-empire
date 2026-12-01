@@ -22,9 +22,10 @@ The provider's console is the last resort. Keep real addresses, hostnames, and k
 
 2. Run `sudo bash deploy/install-home-front.sh` from the checkout. It installs
    `/usr/local/sbin/home-front`, creates an empty private machines file if needed, and puts the marked Include
-   at the end of `/etc/ssh/sshd_config`. It also installs the server front described below. The only other allowed Include is Debian's
-   `Include /etc/ssh/sshd_config.d/*.conf`. Use plain ASCII filenames and unquoted directive keywords. Resolve any
-   reported `Match` directive or Include placement before retrying.
+   at the end of `/etc/ssh/sshd_config`. It also installs the server front described below. Last, after the front's
+   checks, it installs the [monitor](#monitor) and its units and enables and starts `home-front-monitor.timer`.
+   The only other allowed Include is Debian's `Include /etc/ssh/sshd_config.d/*.conf`. Use plain ASCII filenames
+   and unquoted directive keywords. Resolve any reported `Match` directive or Include placement before retrying.
 
 3. As root, declare each account in `/etc/home-front/machines` (mode `0600`). See [example machines](../home-front/machines).
    Each line contains `account kind port[,port...] [alive=secondsxcount]`. Service ports are 20001–20099 and
@@ -225,6 +226,178 @@ taking that lock.
 - Exit 2 means subsequent starts serve no routes. A manual start or a package upgrade can still start the empty front.
 - `off` closes the public name. A process on the server can still reach `127.0.0.1:<port>` while the tunnel is up.
 
+## Monitor
+
+`home-front-monitor` pushes to the owner when a home machine has lost its tunnel to this server, for example after a
+power cut at home. It must never push without a real outage: a late push is preferred to a false one. The installer
+copies it next to `home-front` as `/usr/local/sbin/home-front-monitor`, installs `home-front-monitor.service` and
+`home-front-monitor.timer`, and enables and starts the timer, which runs it once a minute. This is the installer's last
+step, after the front is installed and checked, and a refused install leaves it out. If the step fails, the installer
+reports it and exits 1, the SSH policy and the front stay as installed and checked, and a rerun after the fix completes
+it. Log: `journalctl -u home-front-monitor`.
+
+### Configure
+
+Until `/etc/home-front/monitor.conf` exists, every run logs that it is missing and sends nothing. Create it as root
+with mode `0600`:
+
+```ini
+[push]
+to = <Empire account id>
+
+[names]
+tunnel-box = Home box
+tunnel-test = Home box (rehearsal)
+```
+
+The pushes go to that account's devices of the Aresus app (`de.ares-empire.aresus`, [PUSH.md](PUSH.md) → Internal
+API). `[names]` gives each watched account the name its pushes show. An account without a name shows its account
+name. An unreadable or invalid file fails the run, which logs the reason and sends nothing.
+
+### What is watched
+
+A machine is watched only while it is expected up:
+
+- it is a `listen` account with an SSH port in 20101–20199 (20101 for the box);
+- at least one of its routes is `on` and served, the same check `status` makes;
+- its line in the machines file gives the same kind and ports as its provisioned account;
+- the front lock does not exist;
+- no quiet window is open.
+
+Kind and ports come from the provisioned account (its home-front comment in `/etc/passwd`), which sshd's `PermitListen`
+and route authorization also use. The machines file can hold an edit that `render` refused or that is not applied yet.
+While its line differs, the machine is not watched and each run logs that once, so a port sshd never lets the machine
+bind is never checked.
+
+Each minute the monitor connects to `127.0.0.1` on the machine's SSH ports. The check passes when one of them sends,
+within 10 seconds, an identification line: `SSH-2.0-`, then a non-empty software version, then optional comments
+([RFC 4253 §4.2](https://www.rfc-editor.org/rfc/rfc4253#section-4.2)). Other lines may come first, up to 10 lines and
+2560 bytes in all; the first line that starts with `SSH-` decides. A port that accepts the connection and stays silent
+fails.
+The check reaches the machine's own sshd and closes before authenticating, so that sshd logs one closed connection a
+minute. By OpenSSH's documented defaults (9.8 and later), `PerSourcePenalties` refuses a source only once 15 seconds of
+penalties have accrued, and such a connection adds 1 second that has run out before the next check.
+
+Leaving "expected up" ends an outage without a push, also after a "down" push. Before a shutdown of unknown length,
+run `home-front off` for each of the machine's routes (`status` lists them). For short planned work, open a quiet
+window.
+
+Right before each push the monitor checks again, under `/run/home-front.lock`, that the machine is still expected up
+and, for a "down", that no grace window below has begun. If not, it sends nothing and the outage ends as above. It holds
+the lock until the request ends, so a command that lands while a run checks stops the push it would have crossed, and
+one given while a push is in flight waits for it. Each wait there is bounded:
+
+- the grace check before a "down" reads two start times from systemd, each with a 5-second timeout. If one runs out,
+  nothing is sent and the outage ends, as in a grace window;
+- the request has one 20-second deadline for connecting, sending and reading the whole answer. Past it the push is
+  `unknown`, since it may have been delivered.
+
+So `off`, `quiet` and the installer wait at most about 30 seconds for a push in flight: 10 seconds of systemd reads and
+the 20-second request, plus reading the machines, routes and account files. Otherwise the monitor holds the lock only
+while it reads those files.
+
+### Quiet window
+
+`sudo home-front quiet <minutes>` opens a window of up to 120 minutes and prints its end. It writes the end time to
+`/var/lib/home-front/quiet-until` under `/run/home-front.lock`, like the other commands. It never shortens an open
+window: the later end stays. `sudo home-front quiet 0` ends the window.
+
+### When it pushes
+
+After 15 minutes of failed checks: when the check 15 minutes after the first failed one fails too, the owner gets
+"Home box: No connection to the server since 14:05." At the first passing check after that push, "Home box: Connected
+again since 14:32." follows, quietly, and replaces it in Notification Center. German devices get German text. Times
+are the server's local time, with the date when it is not today.
+
+Failed checks are not counted in the 15 minutes after the server boots, after `ares-empire.service` last started (every
+Aresync deploy restarts it) and after `haproxy.service` last started (`off` and `reconcile` restart it). The monitor
+reads these start times from systemd. A failed check in such a window, or a gap of more than three minutes between
+counted checks, starts the count again. Running the installer starts no grace window while a route is on: it restarts
+HAProxy only while every route is off, when nothing is watched, and it never restarts `ares-empire.service`.
+
+### States
+
+`/var/lib/home-front/monitor.json` (root, mode `0600`) keeps, for each machine in an outage, the first counted failed
+check and the state of its two pushes, "down" and then "back". Every change is logged.
+
+| State | Meaning |
+| --- | --- |
+| none | Not sent. After a refused connection or a busy answer (below) it returns here; the next run tries again. |
+| `submitting` | Written before the request. |
+| `sent` | Confirmed: HTTP 200, `dry_run` false and `sent` at least 1. |
+| `not sent` | An error answer, `sent` 0 (no device) or a dry run. Not repeated. |
+| `unknown` | No whole reply within the 20-second deadline, or `submitting` found when a run starts. Counts as sent and is never repeated. |
+
+A busy answer is HTTP 503 with `Retry-After`, which the push service sends before it reads the request
+([PUSH.md](PUSH.md), its worker slots). The design retries only a refused connection because any other failure may come
+after the push service took the request, and a retry could then deliver a second push. A busy answer, like a refused
+connection, proves the request was never processed, so retrying it still sends at most one push. Any other 503 is
+`not sent`.
+
+"Back" follows only a "down" that is `sent`. At the first passing check the outage closes at once when no "back" is
+owed (no "down" push, or "down" `not sent` or `unknown`). Otherwise it closes once "back" has an outcome (`sent`, `not
+sent` or `unknown`), also when the run that sent it stopped before it removed the outage: the next run closes it, and a
+failed check after that starts a new outage with its own count and its own "down". A "back" to be retried goes out only
+while the machine answers. If the machine fails again first, the outage goes on with its "down" standing, no failed
+check is counted, and "back" waits for the next passing check, whose time it gives.
+
+A missing or unreadable `monitor.json` is read as if every watched machine had a "down" push in state `unknown`. No
+"down" is sent until the machine has answered once; after that it is watched as usual. So a lost file can never cause a
+second "down" for one outage.
+
+### Stated miss
+
+- After `unknown` a push may be lost, and after an unknown "down" no "back" follows.
+- After a `not sent` "down" nothing more is sent for that outage.
+- An outage that starts while `monitor.json` is missing is reported only after the machine has answered once and fails
+  again.
+- An outage still open when the server boots, an `ares-empire` deploy runs or the front restarts is counted again from
+  the end of that window. Its push gives the first failed check after the window as the start.
+
+### Known limits
+
+Each with its trigger and its harm.
+
+- **A quiet window no run sees.** Trigger: a window opened and ended within one minute, `quiet 1` given just after a
+  run, or runs skipped. Harm: the window neither resets a count nor ends an outage, so a push can follow right after the
+  planned work, for 15 minutes of failed checks or a "down" sent before the window.
+- **A restart during a run's probes.** Trigger: a deploy or front restart while a run checks. Harm: that run counts one
+  failed check inside the new grace window; the "down" checks grace again before it is sent, and the next run starts the
+  count again, so nothing is sent early.
+- **Wall-clock steps and the 15-minute count.** Trigger: a wall-clock step while a count runs or a quiet window is open
+  (NTP clients normally step only at boot, inside the boot grace). Harm: a forward step of one to two minutes brings a
+  "down" one or two checks early (after 13 or 14 real minutes); a larger forward step starts the count again. A
+  backward step no longer than the time since the previous counted check (one minute, or up to the three-minute gap
+  limit after missed runs) keeps the outage and delays the "down" by the step's length, to the next check; a longer
+  one starts the count again. A step moves a quiet window's real end by its size. The time of a check is read after
+  its probes, so the check 15 minutes after the first can measure just under 900 seconds and the push comes one check
+  later.
+- **Missed checks joining two outages.** Trigger: a recovery between two checks, up to three minutes long when runs are
+  missed (a stuck run, a held lock, a timer hiccup). Harm: nobody sees the recovery, so the two outages count as one and
+  the "down" can go out as soon as the second starts, dated from the first. Every counted check failed.
+- **A probe result one lock wait old.** Trigger: a command holds `/run/home-front.lock` (the installer, `on`, `route`,
+  `reconcile`) while a run is about to push, and the tunnel goes down or comes back during that wait. Harm: the push
+  goes out on the probe from before the wait. A "down" still follows 15 minutes of failed checks, so it is no false
+  alarm, and the next run's passing check sends "back". A "back" gives a time when the machine did answer; if it has
+  failed again, that outage gets its own "down" after 15 minutes.
+- **A few malformed greetings pass the banner check.** Trigger: a port that sends an identification line RFC 4253
+  forbids: a hyphen in the software version, a NUL in the comments, or a line longer than 255 bytes. Harm: the check
+  counts that port as answering, which at worst holds back a "down" while it sends such a line. The box's sshd never
+  does.
+- **Hand-edited impossible states.** Trigger: an edit of `monitor.json` that keeps its shape but writes a state the
+  monitor never writes, such as "down" `sent` without a first failed check or a time out of range. Harm: one wrong
+  "back", or every run failing until the file is fixed or removed. Removing it is the safe reading above.
+- **`quiet-until` is trusted as written by root.** Trigger: a hand edit, or `quiet` run while the clock was far ahead.
+  Harm: no machine is watched until that time, and an open window is not logged. `home-front quiet 0` ends it.
+- **A broken config or state stops the monitor with only a journal line.** Trigger: an invalid `monitor.conf`, an
+  unreadable `quiet-until`, machines, routes or account record, a state directory with the wrong owner or mode, or
+  systemd start times that cannot be read within 5 seconds (failed checks are then never counted). Harm: nothing is
+  watched and no push says so. The lead checks `journalctl -u home-front-monitor` after installing and after each
+  config change.
+- **The real systemd grace and clock paths are untested.** Trigger: the tests inject the clocks and the units' start
+  times, so reading `systemctl show`, the boot grace, the timer and the units run only on the server. Harm: a mistake
+  there shows only on the server. The lead's rehearsal (design 340, P8 step 3) covers them.
+
 
 ## Server acceptance
 
@@ -257,8 +430,8 @@ directory for a server-side rerun. To use a different fixture key, remove the co
 
 ## Local verification
 
-`python3 -m unittest discover -s home-front` exercises SSH policy, the installer, and the front with a scratch filesystem and an
-injected command runner. `HOME_FRONT_ROOT` redirects managed paths, including the lock.
+`python3 -m unittest discover -s home-front` exercises SSH policy, the installer, the front and the monitor with a scratch filesystem and an
+injected command runner. The monitor's tests use a stub push service and a fake clock. `HOME_FRONT_ROOT` redirects managed paths, including the lock.
 `HOME_FRONT_RUNNER` receives the command name followed by its arguments. A scratch root requires a runner.
 
 ## Server-front acceptance

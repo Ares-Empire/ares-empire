@@ -1,0 +1,10 @@
+[Unit]
+Description=Home-front monitor: push when a home machine's tunnel stays down (docs/HOME-FRONT.md)
+Documentation=https://github.com/Ares-Empire/ares-empire/blob/main/docs/HOME-FRONT.md
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/local/sbin/home-front-monitor
+# Ends a stuck run. A push it left submitting reads as unknown at the next run and is never repeated.
+TimeoutStartSec=5min
