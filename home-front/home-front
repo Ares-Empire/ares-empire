@@ -67,6 +67,10 @@ FRONT_DROP_IN_CONTENT = (
 FRONT_HOOK_ERROR = ("HAProxy's managed start and reload hooks are not effective. Check the unit and drop-in paths, "
                     "and whether systemd needs a daemon reload. Run the installer if the start hook is missing")
 FRONT_PORT = 8443
+MONITOR = "/usr/local/sbin/home-front-monitor"
+MONITOR_UNITS = ("home-front-monitor.service", "home-front-monitor.timer")
+QUIET = f"{STATE}/quiet-until"
+QUIET_MAX = 120
 LABEL = re.compile(r"[a-z2-7]{16}")
 NAME = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 PROBES = (("probe.example.net", "192.0.2.1"), ("localhost", "127.0.0.1"))
@@ -517,6 +521,45 @@ class Server:
                     or stat.S_IMODE(info.st_mode) & ~0o700):
                 raise Error(f"{STATE}: expected a private home-front state directory")
         return False
+
+    def quiet_until(self):
+        # The monitor's quiet window: its end in Unix seconds, or None when none was set.
+        if not self.present(QUIET):
+            return None
+        text = self.private_text(QUIET).strip()
+        if not re.fullmatch(r"[0-9]{1,12}", text):
+            raise Error(f"{QUIET}: expected the window's end in Unix seconds")
+        return int(text)
+
+    def quiet(self, minutes, now):
+        if not 0 <= minutes <= QUIET_MAX:
+            raise Error(f"quiet: give 0 to {QUIET_MAX} minutes")
+        path = self.path(QUIET)
+        if minutes == 0:
+            if self.present(QUIET):
+                path.unlink()
+                sync_directory(path.parent)
+            print("Quiet window ended", flush=True)
+            return
+        try:
+            current = self.quiet_until() or 0
+        except Error:
+            current = 0  # Replace an unreadable window.
+        # Never shorten an open window: overlapping planned work keeps the later end. quiet 0 ends it.
+        end = max(current, int(now) + minutes * 60)
+        directory = self.storage(STATE, 0o700)
+        sync_directory(directory.parent)
+        File(f"{end}\n".encode(), 0o600, self.owner).write(path)
+        print(f"Quiet until {datetime.fromtimestamp(end).astimezone():%Y-%m-%d %H:%M %Z}", flush=True)
+
+    def install_monitor(self, units):
+        # The monitor sends nothing until the lead writes its private config (docs/HOME-FRONT.md, Monitor).
+        File(Path(__file__).with_name("home-front-monitor").read_bytes(), 0o755, self.owner).write(self.path(MONITOR))
+        directory = self.storage("/etc/systemd/system", 0o755)
+        for name in MONITOR_UNITS:
+            File((units / name).read_bytes(), 0o644, self.owner).write(directory / name)
+        self.run("systemctl", "daemon-reload")
+        self.run("systemctl", "enable", "--now", MONITOR_UNITS[1])
 
     def write_routes(self, routes):
         contents = "# label account port service state\n"
@@ -1617,6 +1660,7 @@ def main():
     commands.add_parser("on").add_argument("service")
     commands.add_parser("off").add_argument("service", nargs="?")
     commands.add_parser("reconcile")
+    commands.add_parser("quiet").add_argument("minutes", type=int)
     commands.add_parser("_reload-front", help=argparse.SUPPRESS).add_argument("master", type=int)
     default_drop_in = Path(__file__).resolve().parents[1] / "deploy/systemd/haproxy-home-front.conf"
     commands.add_parser("_install", help=argparse.SUPPRESS).add_argument("drop_in", nargs="?", type=Path,
@@ -1640,6 +1684,9 @@ def main():
             if args.command == "reconcile":
                 server.reconcile()
                 return 0
+            if args.command == "quiet":
+                server.quiet(args.minutes, time.time())
+                return 0
             if args.command in ("route", "on"):
                 if args.command == "route":
                     server.change_route(args.service, args.account, args.port)
@@ -1659,6 +1706,7 @@ def main():
                 sources = server.sources()
                 machines = server.machines() if os.path.lexists(server.path(MACHINES)) else {}
                 server.apply_policy(machines, sources, install=Path(__file__).read_bytes())
+                server.install_monitor(args.drop_in.parent)
                 server.install_front(args.drop_in.read_bytes())
             elif args.command == "remove-machine":
                 return server.remove(args.account)

@@ -225,6 +225,97 @@ taking that lock.
 - Exit 2 means subsequent starts serve no routes. A manual start or a package upgrade can still start the empty front.
 - `off` closes the public name. A process on the server can still reach `127.0.0.1:<port>` while the tunnel is up.
 
+## Monitor
+
+`home-front-monitor` pushes to the owner when a home machine has lost its tunnel to this server, for example after a
+power cut at home. It must never push without a real outage: a late push is preferred to a false one. The installer
+copies it next to `home-front` as `/usr/local/sbin/home-front-monitor`, installs `home-front-monitor.service` and
+`home-front-monitor.timer`, and enables the timer, which runs it once a minute. Log: `journalctl -u home-front-monitor`.
+
+### Configure
+
+Until `/etc/home-front/monitor.conf` exists, every run logs that it is missing and sends nothing. Create it as root
+with mode `0600`:
+
+```ini
+[push]
+to = <Empire account id>
+
+[names]
+tunnel-box = Home box
+tunnel-test = Home box (rehearsal)
+```
+
+The pushes go to that account's devices of the Aresus app (`de.ares-empire.aresus`, [PUSH.md](PUSH.md) → Internal
+API). `[names]` gives each watched account the name its pushes show. An account without a name shows its account
+name. An unreadable or invalid file fails the run, which logs the reason and sends nothing.
+
+### What is watched
+
+A machine is watched only while it is expected up:
+
+- it is a `listen` account in the machines file with an SSH port in 20101–20199 (20101 for the box);
+- at least one of its routes is `on` and served, the same check `status` makes;
+- the front lock does not exist;
+- no quiet window is open.
+
+Each minute the monitor connects to `127.0.0.1` on the machine's SSH ports. The check passes when one of them sends an
+`SSH-2.0-` identification line within 10 seconds. A port that accepts the connection and stays silent fails.
+The check reaches the machine's own sshd and closes before authenticating, so that sshd logs one closed connection a
+minute. By OpenSSH's documented defaults (9.8 and later), `PerSourcePenalties` refuses a source only once 15 seconds of
+penalties have accrued, and such a connection adds 1 second that has run out before the next check.
+
+Leaving "expected up" ends an outage without a push, also after a "down" push. Before a shutdown of unknown length,
+run `home-front off` for each of the machine's routes (`status` lists them). For short planned work, open a quiet
+window.
+
+### Quiet window
+
+`sudo home-front quiet <minutes>` opens a window of up to 120 minutes and prints its end. It writes the end time to
+`/var/lib/home-front/quiet-until` under `/run/home-front.lock`, like the other commands. It never shortens an open
+window: the later end stays. `sudo home-front quiet 0` ends the window.
+
+### When it pushes
+
+After 15 minutes of failed checks: when the check 15 minutes after the first failed one fails too, the owner gets
+"Home box: No connection to the server since 14:05." At the first passing check after that push, "Home box: Connected
+again since 14:32." follows, quietly, and replaces it in Notification Center. German devices get German text. Times
+are the server's local time, with the date when it is not today.
+
+Failed checks are not counted in the 15 minutes after the server boots, after `ares-empire.service` last started (every
+Aresync deploy restarts it) and after `haproxy.service` last started (`off`, `reconcile` and the installer restart it).
+The monitor reads these start times from systemd. A failed check in such a window, or a gap of more than three minutes
+between counted checks, starts the count again.
+
+### States
+
+`/var/lib/home-front/monitor.json` (root, mode `0600`) keeps, for each machine in an outage, the first counted failed
+check and the state of its two pushes, "down" and then "back". Every change is logged.
+
+| State | Meaning |
+| --- | --- |
+| none | Not sent. After a refused connection to the push service the push returns here, and the next run tries again. |
+| `submitting` | Written before the request. |
+| `sent` | Confirmed: HTTP 200, `dry_run` false and `sent` at least 1. |
+| `not sent` | An error answer, `sent` 0 (no device) or a dry run. Not repeated. |
+| `unknown` | No reply, or `submitting` found when a run starts. Counts as sent and is never repeated. |
+
+"Back" follows only a "down" that is `sent`. At the first passing check the outage closes at once when no "back" is
+owed (no "down" push, or "down" `not sent` or `unknown`). Otherwise it closes once "back" has an outcome.
+
+A missing or unreadable `monitor.json` is read as if every watched machine had a "down" push in state `unknown`. No
+"down" is sent until the machine has answered once; after that it is watched as usual. So a lost file can never cause a
+second "down" for one outage.
+
+### Stated miss
+
+- After `unknown` a push may be lost, and after an unknown "down" no "back" follows.
+- After a `not sent` "down" nothing more is sent for that outage.
+- An outage that starts while `monitor.json` is missing is reported only after the machine has answered once and fails
+  again.
+- An outage still open when the server boots, an `ares-empire` deploy runs or the front restarts is counted again from
+  the end of that window. Its push gives the first failed check after the window as the start.
+
 
 ## Server acceptance
 
@@ -257,8 +348,8 @@ directory for a server-side rerun. To use a different fixture key, remove the co
 
 ## Local verification
 
-`python3 -m unittest discover -s home-front` exercises SSH policy, the installer, and the front with a scratch filesystem and an
-injected command runner. `HOME_FRONT_ROOT` redirects managed paths, including the lock.
+`python3 -m unittest discover -s home-front` exercises SSH policy, the installer, the front and the monitor with a scratch filesystem and an
+injected command runner. The monitor's tests use a stub push service and a fake clock. `HOME_FRONT_ROOT` redirects managed paths, including the lock.
 `HOME_FRONT_RUNNER` receives the command name followed by its arguments. A scratch root requires a runner.
 
 ## Server-front acceptance
