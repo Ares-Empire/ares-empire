@@ -1706,8 +1706,13 @@ def main():
                 sources = server.sources()
                 machines = server.machines() if os.path.lexists(server.path(MACHINES)) else {}
                 server.apply_policy(machines, sources, install=Path(__file__).read_bytes())
-                server.install_monitor(args.drop_in.parent)
                 server.install_front(args.drop_in.read_bytes())
+                # Last, so that the monitor's step can never skip the front's checks or change units after a refusal.
+                try:
+                    server.install_monitor(args.drop_in.parent)
+                except FRONT_ERRORS as error:
+                    raise Error(f"installing the monitor failed after the SSH policy and front steps above completed "
+                                f"with their checks: {error}. Fix that and run the installer again") from error
             elif args.command == "remove-machine":
                 return server.remove(args.account)
             else:
