@@ -36,6 +36,8 @@ MACHINES = "tunnel-box listen 20001,20101\ntunnel-test listen 20099,20199\njump-
 ROUTES = ("abcdefghijklmnop tunnel-box 20001 flat on\n"
           "qrstuvwxyz234567 tunnel-test 20099 probe off\n")
 CONFIG = "[push]\nto = owner_1\n\n[names]\ntunnel-box = Home box\ntunnel-test = Home box (rehearsal)\n"
+ANSWER = b'{"sent": 1, "failed": 0, "dry_run": false}'
+OK_REPLY = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(ANSWER), ANSWER)
 
 
 class PushService(ThreadingHTTPServer):
@@ -152,6 +154,28 @@ class MonitorTests(unittest.TestCase):
 
     def state(self):
         return json.loads((self.root / STATE).read_text())["accounts"]
+
+    def trickle(self, reply, pause):
+        """A push service that reads each request and then sends `reply` one byte every `pause` seconds."""
+        listener = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(listener.close)
+
+        def serve():
+            while True:
+                try:
+                    connection, _ = listener.accept()
+                except OSError:
+                    return
+                with connection:
+                    try:
+                        connection.recv(65536)
+                        for byte in reply:
+                            connection.sendall(bytes([byte]))
+                            time.sleep(pause)
+                    except OSError:
+                        pass  # The client gave up.
+        threading.Thread(target=serve, daemon=True).start()
+        return f"http://127.0.0.1:{listener.getsockname()[1]}/send"
 
     def test_fourteen_failed_minutes_send_nothing_and_fifteen_send_once(self):
         self.minutes(3)
@@ -308,6 +332,60 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(back["collapse_id"], self.sent("down")[0]["collapse_id"])
         self.assertEqual(self.state(), {})
 
+    def test_post_push_has_one_deadline_for_the_whole_request(self):
+        # Each byte comes well within any per-step timeout; the whole answer takes about 6 seconds.
+        url = self.trickle(OK_REPLY, 0.05)
+        started = time.monotonic()
+        self.assertEqual(MONITOR["post_push"](url, {"body": "x"}, timeout=1)[0], "unknown")
+        self.assertLess(time.monotonic() - started, 1.5)
+
+    def test_a_push_holds_the_command_lock_at_most_until_its_deadline(self):
+        url = self.trickle(OK_REPLY, 0.05)
+        waits, waiters = [], []
+
+        def off():  # `off`, `quiet` and the installer take the lock exclusively and wait for the push.
+            with (self.root / "run/home-front.lock").open("a") as lock:
+                asked = time.monotonic()
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                waits.append(time.monotonic() - asked)
+
+        def post(url, payload):
+            waiters.append(threading.Thread(target=off))
+            waiters[0].start()
+            return MONITOR["post_push"](url, payload, timeout=1)
+
+        self.up[BOX] = False
+        self.minutes(15)
+        self.assertEqual(self.monitor(post=post, url=url).run(), 0)
+        waiters[0].join(30)
+        self.assertEqual(len(waits), 1)
+        self.assertLess(waits[0], 1.5)
+        self.assertEqual(self.state()["tunnel-box"]["down"], "unknown")  # It may have been delivered.
+        self.assertTrue(self.logs[-1].startswith("tunnel-box: down push unknown (no reply: "), self.logs[-1])
+        self.now += 60
+        self.uptime += 60
+        self.minutes(30)
+        self.assertEqual(self.push.requests, [])  # Never repeated.
+
+    def test_a_hung_systemctl_before_a_down_holds_the_command_lock_at_most_its_timeout(self):
+        runner = self.write("systemctl-runner",
+                            f"#!/bin/sh\n[ -e '{self.root}/systemctl-hangs' ] && exec sleep 60\necho 0\n")
+        runner.chmod(0o700)
+        self.server = CLI["Server"](self.root, str(runner))
+        self.up[BOX] = False
+        self.minutes(15)
+        # systemd stops answering after the run's first grace check, while its probes run.
+        self.during_probe = lambda: self.write("systemctl-hangs", "")
+        started = time.monotonic()
+        self.assertEqual(self.monitor(started=None).run(), 0)
+        self.assertLess(time.monotonic() - started, 5 + 2)  # 5 seconds for the systemd read.
+        self.assertEqual(self.push.requests, [])
+        self.assertEqual(self.state(), {})
+        self.assertIn("ares-empire.service start time unreadable", self.logs[-1])
+        self.assertTrue(self.logs[-1].endswith("its outage ends without a push"), self.logs[-1])
+        with (self.root / "run/home-front.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # Released.
+
     def test_eligibility_is_checked_again_right_before_each_push(self):
         # A command finishes while the run's probes are going on: the push it would cross is not sent.
         changes = {
@@ -421,6 +499,48 @@ class MonitorTests(unittest.TestCase):
         self.minutes(5)
         self.assertEqual((len(self.sent("down")), len(self.sent("back"))), (2, 1))
         self.assertEqual(self.state(), {})
+
+    def test_an_outage_after_a_back_whose_run_stopped_gets_its_own_down(self):
+        # The run that sent "back" stops before it removes the outage: after the request (it reloads as unknown),
+        # or after the result was saved. Either way that outage has closed, and the next one is reported.
+        def submitted(monitor):
+            self.crash_after_post = True
+
+        def saved(monitor):
+            save = monitor.save
+
+            def crash_once_back_is_saved():
+                save()
+                if monitor.state["tunnel-box"]["back"] == "sent":
+                    raise Crash
+            monitor.save = crash_once_back_is_saved
+
+        for case, stop, left in (("submitted", submitted, "unknown"), ("saved", saved, "sent")):
+            with self.subTest(case=case):
+                self.setUp()
+                self.up[BOX] = False
+                self.minutes(16)
+                self.up[BOX] = True
+                monitor = self.monitor()
+                stop(monitor)
+                with self.assertRaises(Crash):
+                    monitor.run()
+                self.assertEqual(self.state()["tunnel-box"]["back"], "submitting" if case == "submitted" else "sent")
+                self.now += 60
+                self.uptime += 60
+                self.up[BOX] = False
+                self.minutes(15)
+                self.assertEqual((len(self.sent("down")), len(self.sent("back"))), (1, 1))
+                self.minutes(1)  # 15 minutes after the new outage's first failed check.
+                self.assertEqual((len(self.sent("down")), len(self.sent("back"))), (2, 1))
+                self.minutes(30)
+                self.assertEqual((len(self.sent("down")), len(self.sent("back"))), (2, 1))
+                self.assertEqual(self.state()["tunnel-box"]["down"], "sent")
+                first, second = self.sent("down")
+                self.assertNotEqual(second["collapse_id"], first["collapse_id"])  # Its own outage.
+                self.assertIn(f"tunnel-box: outage closed (back {left})", self.logs)
+                self.assertNotIn("tunnel-box: failed again before its back push went out; the outage goes on",
+                                 self.logs)
 
     def test_two_outages_in_a_row_with_the_first_down_reply_lost(self):
         self.push.mode = "lost"

@@ -33,6 +33,10 @@ GRACE_UNITS = (("ares-empire.service", "an ares-empire deploy"), (CLI["FRONT_UNI
 # RFC 4253 §4.2: the server may send other lines before its identification line "SSH-2.0-softwareversion [comments]".
 BANNER_LINES, BANNER_BYTES = 10, 2560
 IDENTIFICATION = re.compile(rb"SSH-2\.0-[\x21-\x7e]+(?: [^\r\n]*)?")
+# While the monitor holds /run/home-front.lock, `off`, `quiet` and the installer wait for it, so each wait it has there
+# is bounded (docs/HOME-FRONT.md: at most about 30 seconds per push).
+PUSH_DEADLINE = 20  # seconds for the whole request: connect, send and the full answer
+SYSTEMCTL_TIMEOUT = 5  # seconds for each read of a unit's start time
 # The push service never processed these: a refused connection, or its busy answer (docs/PUSH.md: 503 with
 # Retry-After, sent before it reads the request). The push stays owed and the next run sends it again.
 RETRIED = ("refused", "busy")
@@ -68,10 +72,56 @@ def ssh_banner(port, timeout=10):
         return False
 
 
-def post_push(url, payload, timeout=10):
-    """Send one push and return (outcome, detail). Only an outcome in RETRIED proves the push service never saw it."""
+class DeadlineSocket(socket.socket):
+    """A TCP socket whose connect, sends and receives all end at one deadline on the monotonic clock.
+
+    A plain socket timeout limits each step on its own, so an answer that keeps trickling in never times out."""
+
+    def __init__(self, deadline):
+        super().__init__(socket.AF_INET, socket.SOCK_STREAM)
+        self.deadline = deadline
+
+    def wait(self):
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("the request's deadline has passed")
+        self.settimeout(left)
+
+    def connect(self, address):
+        self.wait()
+        super().connect(address)
+
+    def sendall(self, data, *args):
+        self.wait()
+        super().sendall(data, *args)
+
+    def send(self, data, *args):
+        self.wait()
+        return super().send(data, *args)
+
+    def recv_into(self, buffer, *args):
+        self.wait()
+        return super().recv_into(buffer, *args)
+
+
+class DeadlineConnection(http.client.HTTPConnection):
+    """An HTTP connection on a DeadlineSocket: http.client sends with sendall and reads the answer with recv_into."""
+
+    def __init__(self, host, port, deadline):
+        super().__init__(host, port)
+        self.deadline = deadline
+
+    def connect(self):
+        self.sock = DeadlineSocket(self.deadline)
+        self.sock.connect((self.host, self.port))
+
+
+def post_push(url, payload, timeout=PUSH_DEADLINE):
+    """Send one push and return (outcome, detail). Connecting, sending and reading the whole answer share one deadline,
+    `timeout` seconds from now; past it the outcome is unknown. Only an outcome in RETRIED proves the push service
+    never saw the request."""
     target = urlsplit(url)
-    connection = http.client.HTTPConnection(target.hostname, target.port, timeout=timeout)
+    connection = DeadlineConnection(target.hostname, target.port, time.monotonic() + timeout)
     try:
         try:
             connection.connect()
@@ -139,7 +189,8 @@ class Monitor:
 
     def unit_started(self, unit):
         # Seconds since boot on the monotonic clock systemd stamps units with. 0 when the unit never started.
-        output = self.server.run("systemctl", "show", "--value", "-p", "ActiveEnterTimestampMonotonic", unit).stdout
+        output = self.server.run("systemctl", "show", "--value", "-p", "ActiveEnterTimestampMonotonic", unit,
+                                 timeout=SYSTEMCTL_TIMEOUT).stdout
         return int(output.strip()) / 1e6
 
     def grace(self):
@@ -219,11 +270,16 @@ class Monitor:
             # Safe reading: a lost record may hide a "down" push already sent. Never send a second one.
             self.log(f"{STATE}: {error}. Each watched machine counts as alerted (down unknown) until it answers")
             return {name: new_outage(down="unknown") for name in watched}
-        for name, outage in state.items():
+        for name, outage in list(state.items()):
             for kind in ("down", "back"):
                 if outage[kind] == "submitting":
                     outage[kind] = "unknown"
                     self.log(f"{name}: {kind} push was left submitting: unknown, counted as sent")
+            if outage["back"] in OUTCOMES:
+                # The run that sent "back" stopped before it removed the outage. The outage closed with that push, so
+                # a failed check from now on starts a new one with its own count and its own "down".
+                self.log(f"{name}: outage closed (back {outage['back']})")
+                del state[name]
         return state
 
     def save(self):
@@ -264,8 +320,9 @@ class Monitor:
                     self.log(f"{name}: outage closed")
                     del self.state[name]
             elif outage["back_since"] is not None:
-                # It failed again before its "back" went out: the owner still reads it as down, so the outage goes
-                # on and "back" waits for the next answered check, with that check's time.
+                # It failed again before its "back" went out (a refused or busy one is retried only while the machine
+                # answers): the owner still reads it as down, so the outage goes on and "back" waits for the next
+                # answered check, with that check's time. A "back" with an outcome closed the outage in load().
                 self.log(f"{name}: failed again before its back push went out; the outage goes on")
                 outage["back_since"] = None
         elif healthy:
