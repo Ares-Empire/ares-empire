@@ -236,6 +236,9 @@ step, after the front is installed and checked, and a refused install leaves it 
 reports it and exits 1, the SSH policy and the front stay as installed and checked, and a rerun after the fix completes
 it. Log: `journalctl -u home-front-monitor`.
 
+Aresus also shows the flat's box on its overview (2026-12-03; province `flat-box` in its `checks.yaml`). It only shows
+the state: the pushes for the box come from this monitor alone.
+
 ### Configure
 
 Until `/etc/home-front/monitor.conf` exists, every run logs that it is missing and sends nothing. Create it as root
