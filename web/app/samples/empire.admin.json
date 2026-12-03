@@ -178,6 +178,11 @@
   "addable": [],
   "chronicle": [
     {
+      "at": "2026-12-03",
+      "project": "aresus",
+      "text": "The always-on computer in the flat is now on Aresus's overview: whether it is connected and whether its flat service is running, with its history behind a tap. And a question from Claude can carry a command or text with its own copy button (Aresus build 13)."
+    },
+    {
       "at": "2026-11-19",
       "project": "aresium",
       "text": "Money paid back can now count either way: a switch in Settings decides whether a payment linked as paid back comes off the totals, as before, or whether both payments count in full, as spent and as received, in their categories too. A short line under the totals and on a category's page says which way it counts and how much was paid back. Both the iPhone app (build 27) and aresium.de have it. Settings → Fonts & licences in the app now also shows the licences of the four code packages its engine includes, and the engine's build stops when a package's licence would be missing."
