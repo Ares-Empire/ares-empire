@@ -85,6 +85,10 @@ was traced into vector shapes (potrace) and fitted into a 512-unit circle. Other
 the two fills swapped or replaced: off-white on black is `brand/marks/coin-lion-white-on-black.svg`; gold versions, the drawing it was
 traced from and the other drafts are in `brand/marks/`.
 
+`web/brand/ares-coin.webp` (384 px, round, transparent outside) is `brand/ares-coin.svg` cut to its circle with 5 % air
+on each side: the mark of the owner's personal site, "Portfolio" on the hub and in Aresus (2026-12-03). Black on white
+(owner): the white on black disc doesn't match the dark grey cards and looks unclean.
+
 > Short, compact crest. The bust starts at the upper shoulder: a muscled cuirass edge and one shoulder plate with a
 > small lion head on it. Only a few bold white engraved lines (eye, brow, helmet edge, a few beard locks), thick
 > enough to survive at small sizes. Profile facing right of the Greek god Ares as on a classical Greek coin of the
