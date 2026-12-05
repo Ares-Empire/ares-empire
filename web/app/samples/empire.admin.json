@@ -180,6 +180,11 @@
     {
       "at": "2026-12-05",
       "project": "aresium",
+      "text": "Aresium's layout chooser now swipes as the lock screen's wallpapers do (build 31): its row of cards is the iPhone's own scrolling, one card a swipe, springing back at the ends, instead of a gesture and spring of its own."
+    },
+    {
+      "at": "2026-12-05",
+      "project": "aresium",
       "text": "A receipt is now joined to a bank payment only while that payment is still free (build 30). If another receipt took it in the meantime, or the receipt was changed, Aresium says so and joins nothing; questions that no longer fit go away. In German the month's “Ergebnis” is now “Summe”, and the layout chooser swipes more lightly: a quarter of the way or a short flick turns to the next layout."
     },
     {
