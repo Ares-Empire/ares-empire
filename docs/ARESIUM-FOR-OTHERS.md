@@ -56,6 +56,10 @@ Aresium to server mode and hid the phone's data. Now the server answers `phone` 
 owner-list account gets `server` only when its id is in `APP_SERVER_MODE_USERS` on the server (empty). The website
 and its data stay as they are. Server mode stays in the app, unused.
 
+**Changed 2026-12-04 (brief 382):** the app has one way to work, the data on the iPhone. Server mode, the login and the
+`/api/mode` request left the app, so the first App Store version holds no dormant feature (App Review Guideline 2.5.19).
+The website and the owner's server data stay; the server's `/api/mode` route stays for older builds until none is in use.
+
 The screens already show a ready-made dashboard computed elsewhere. In phone mode the phone must compute that same
 dashboard, run the imports and sort. That logic exists today only in the server's TypeScript (about 1,000 lines:
 parsers, duplicates, rules, dashboard, recurring payments). **D1** decides how the phone gets it.
@@ -305,8 +309,8 @@ switch. The Groq client stays in `aresium/src/sort/` (also usable for the owner'
 the account gave a friend nothing (their data never leaves the phone) and cost them a sign-up, an email confirmation
 and waiting for approval; Apple's guideline 5.1.1(v) also asks apps without account features to work without a login.
 Instead an optional lock: Face ID and/or an own 6-digit code. With an own code set, the iPhone's code cannot
-open Aresium or reset the code (the owner agreed, 2026-10-27); a forgotten code means deleting Aresium's data. One store per phone. The owner's server mode stays,
-through the shared Ares login of the other apps. Who can use Aresium is then simply who has the TestFlight link, which
+open Aresium or reset the code (the owner agreed, 2026-10-27); a forgotten code means deleting Aresium's data. One store per phone. The owner's server mode stayed,
+through the shared Ares login of the other apps, until brief 382 took it out of the app (2026-12-04). Who can use Aresium is then simply who has the TestFlight link, which
 costs nothing on our side. The other apps keep accounts: they keep data on our server or cost money per person
 (Arestemis's AI checks). Brief 22.
 

@@ -181,13 +181,13 @@ AV-Vertrag).
   IBAN, balances), the chosen categories, learned rules and confirmed column layouts are read, sorted and stored on
   the iPhone: SwiftData, one store per iPhone (`Application Support/Aresium/local/`), file protection complete, not
   excluded from the person's device backups. Sorting uses the bundled shop list and the person's corrections; no AI,
-  no network. Only when a login with the `aresium` service exists does the app ask `GET /api/mode` (the token checked
-  with the account server; no cache entry, no log line); the server keeps nothing about anyone but the owner.
-- The data belongs to the iPhone, not to a login: logging in or out, leaving Aresium and deleting the Ares account
-  never touch it. Deleted by Settings → "Delete Aresium data on this iPhone" (also any older per-account store left by
-  the move-over), the lock's "Forgot the code?", removing the app. Widgets: the current month's totals in the App
-  Group container, deleted with the data; with the lock on none are kept. Known gap: removing Aresium while other Ares
-  apps stay leaves the widget totals in the App Group until the last Ares app goes. Export and restore: one JSON file
+  no network. The app has no login; its only requests are the person's own sends after a tap (contact, a bank's format,
+  a missing bank's name: the sections above). Since brief 382 (2026-12-04); older builds also asked `GET /api/mode` when
+  logged in to another Ares app. The server keeps nothing about anyone but the owner.
+- The data belongs to the iPhone; Aresium has no account. Deleted by Settings → "Delete Aresium data on this iPhone" (also any older per-account store left by
+  the move-over), the lock's "Forgot the code?", removing the app. Widgets: the current month's totals in Aresium's own App
+  Group container (`group.de.ares-empire.aresium`, used by no other app), deleted with the data and with the app; with
+  the lock on none are kept. Export and restore: one JSON file
   through the share sheet; where it goes is the person's choice.
 - The lock (optional): Face ID is checked by iOS (the app gets only the result); the own 6-digit code only as a salted
   PBKDF2 hash in Aresium's own Keychain item, this device only.
@@ -359,8 +359,9 @@ checked against the server the same day. Password and noindex removed (Caddyfile
    lock, sending a bank's format or a missing bank's name ("Bank formats" and "Bank requests" sections above), and
    contact through the contact form's route. Section 5 says Aresium works without an account. The netcup AVV needs no
    change. **Rule that keeps the text true:** the `aresium` service stays with the owner's own accounts (the hub catalog
-   has Aresium as "coming-soon", so nobody can ask for it). If anyone else ever gets it, the app asks `GET /api/mode`
-   for them, and the policy must name that request again before. The legal check of the server route (AVV entries,
+   has Aresium as "coming-soon", so nobody can ask for it). If anyone else ever gets it, builds before brief 382 ask
+   `GET /api/mode` for them, and the policy must name that request again before; since brief 382 (2026-12-04) the app
+   asks nothing. The legal check of the server route (AVV entries,
    Groq, transfers, Art. 9, Art. 30, DPIA) is kept on branch `codex/03-aresium-privacy` in case server sorting comes
    back.
 7. ~~**Aresium's own contact form (aresium.de/contact, /kontakt), before it goes live**~~: done 2026-10-31 (section 4
