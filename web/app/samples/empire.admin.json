@@ -178,6 +178,11 @@
   "addable": [],
   "chronicle": [
     {
+      "at": "2026-12-05",
+      "project": "arestia",
+      "text": "The flat's hall got a light that turns on by itself: an LED rail in a corner, which the flat service dims up when the motion sensor sees someone and off again soon after. Each part of the day has its own brightness and time to stay on (a little brighter in the evening, very low at night, only when it is dark). Arestia build 7 shows it with a brightness slider and a Motion screen where these phases are set on a 24-hour bar."
+    },
+    {
       "at": "2026-12-04",
       "project": "aresium",
       "text": "Aresium shows everything now and runs entirely on the iPhone (build 28). Each month ends with \"Not counted\": transfers between one's own accounts and money put into savings or investments, with their lists, so a wrongly sorted one can be found and corrected. Under the month's heading stand the other total and whether the month ended up or down. Categories can be searched, and correcting one can apply to this payment and new ones only. Trade Republic's files are read, and salaries are sorted better. The app no longer has a login or any connection to a server. It is the first build on the way to the App Store."
