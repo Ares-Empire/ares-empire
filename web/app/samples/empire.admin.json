@@ -180,6 +180,11 @@
     {
       "at": "2026-12-05",
       "project": "aresium",
+      "text": "A receipt is now joined to a bank payment only while that payment is still free (build 30). If another receipt took it in the meantime, or the receipt was changed, Aresium says so and joins nothing; questions that no longer fit go away. In German the month's “Ergebnis” is now “Summe”, and the layout chooser swipes more lightly: a quarter of the way or a short flick turns to the next layout."
+    },
+    {
+      "at": "2026-12-05",
+      "project": "aresium",
       "text": "Aresium has three layouts to choose from (build 29). It opens on Numbers: the month's result in large, income and expenses, and every month below with its bar. Categories shows three numbers above one list, and Graph is the screen as it was. They are switched the way iPhone wallpapers are: hold an empty spot, swipe, use. The cards in the chooser are the real screens with one's own data. The tour explains the layout in use. A widget or a message now leads to the right page even when a window is open, and waits while something is being typed there."
     },
     {
