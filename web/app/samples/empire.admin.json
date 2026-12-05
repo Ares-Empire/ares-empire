@@ -179,6 +179,11 @@
   "chronicle": [
     {
       "at": "2026-12-05",
+      "project": "aresium",
+      "text": "Aresium has three layouts to choose from (build 29). It opens on Numbers: the month's result in large, income and expenses, and every month below with its bar. Categories shows three numbers above one list, and Graph is the screen as it was. They are switched the way iPhone wallpapers are: hold an empty spot, swipe, use. The cards in the chooser are the real screens with one's own data. The tour explains the layout in use. A widget or a message now leads to the right page even when a window is open, and waits while something is being typed there."
+    },
+    {
+      "at": "2026-12-05",
       "project": "arestia",
       "text": "The flat's hall got a light that turns on by itself: an LED rail in a corner, which the flat service dims up when the motion sensor sees someone and off again soon after. Each part of the day has its own brightness and time to stay on (a little brighter in the evening, very low at night, only when it is dark). Arestia build 7 shows it with a brightness slider and a Motion screen where these phases are set on a 24-hour bar."
     },
