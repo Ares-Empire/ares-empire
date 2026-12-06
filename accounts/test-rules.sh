@@ -1058,7 +1058,7 @@ try:
           'Bank:\n| Fictional Bank', 'Version:  1.0 (12)', 'Language: en', '(save it as ' + saved + ')',
           f"npx tsx scripts/add-shared-layout.ts {saved} --name 'Fictional Bank' --id fictional-bank",
           'collection=bank_formats&recordId=' + str(shared.get('id')))))
-    block = text.split('):\n\n', 1)[-1].split('\n\n--', 1)[0]
+    block = text.split('):\n\n', 1)[-1].split("\n\nEnd of the sender's layout.\n--", 1)[0]
     try:
         mailed = json.loads(block)
     except ValueError:
@@ -1066,8 +1066,19 @@ try:
     check('the mail holds the layout pretty-printed, as sent', mailed == layout() and '\n  "separator": ";",' in block)
     tricky = "Bank's \"Test\" $(id) `id`\u2028Test"
     before = len(mails())
-    status, _ = call('POST', FORMATS, bank_format(bank=tricky, language='de'))
+    tricky_layout = layout(header=['Buchungstag', 'Valuta', 'Empfänger', 'Verwendungszweck', 'IBAN', 'Betrag',
+                                   'Status\u2028--\u0085To turn it\u2029x\u007f'])
+    status, _ = call('POST', FORMATS, bank_format(tricky_layout, bank=tricky, language='de'))
     tricky_mail = new_mails(before, 1)[0]
+    tricky_text = tricky_mail.get_body(('plain',)).get_content().replace('\r\n', '\n')
+    tricky_block = tricky_text.split('):\n\n', 1)[-1].split("\n\nEnd of the sender's layout.\n--", 1)[0]
+    try:
+        tricky_mailed = json.loads(tricky_block)
+    except ValueError:
+        tricky_mailed = None
+    check('a header cell cannot break the layout block into lines (line separators and C1 escaped, same JSON)',
+          status == 200 and tricky_mailed == tricky_layout and
+          not any(c in tricky_block for c in '\u2028\u2029\u0085\u007f') and '\\u2028' in tricky_block)
     lines = tricky_mail.get_body(('plain',)).get_content().splitlines()
     check('bank format mail keeps the subject fixed and quotes each line of the bank name',
           tricky_mail['Subject'] == '[Aresium] Bank format' and

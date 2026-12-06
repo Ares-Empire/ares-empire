@@ -151,6 +151,13 @@ function shellWord(text) {
   return "'" + String(text).replace(/'/g, "'\\''") + "'";
 }
 
+// The sender's layout as JSON to save as a file, so it is not quoted like prose. JSON.stringify leaves DEL, the C1
+// controls and the Unicode line and paragraph separators raw; escaped, no header cell can start a line of its own.
+function layoutJSON(layout) {
+  return JSON.stringify(JSON.parse(layout), null, 2)
+    .replace(/[\u007f-\u009f  ]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+}
+
 /** The email about a new format record: {subject, text}, sent to the owner with mail.sendSupport(). */
 function email(app, record) {
   const mail = require(`${__hooks}/lib/mail.js`);
@@ -169,8 +176,9 @@ function email(app, record) {
       "",
       "The layout (save it as " + file + "):",
       "",
-      JSON.stringify(JSON.parse(record.getString("layout")), null, 2),
+      layoutJSON(record.getString("layout")),
       "",
+      "End of the sender's layout.",
       "--",
       "To turn it into a profile, in ~/aresium:",
       "  npx tsx scripts/add-shared-layout.ts " + file + " --name " + shellWord(mail.singleLine(bank)) + " --id " + profileId(bank),
