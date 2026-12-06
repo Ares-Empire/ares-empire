@@ -17,28 +17,27 @@ onRecordAfterCreateSuccess((e) => {
     const mail = require(`${__hooks}/lib/mail.js`);
     const account = app.findRecordById("users", record.getString("user"));
     const email = String(account.email() || "");
-    const appName = APPS[record.getString("app")] || record.getString("app");
-    const kind = KINDS[record.getString("kind")] || record.getString("kind");
-    const message = record.getString("message");
+    const appKey = record.getString("app");
+    const kindKey = record.getString("kind");
+    const appName = Object.hasOwn(APPS, appKey) ? APPS[appKey] : "Ares";
+    const kind = Object.hasOwn(KINDS, kindKey) ? KINDS[kindKey] : "Feedback";
 
-    const text = [
-      kind + " from the " + appName + " app",
-      "",
-      mail.line("Kind", kind),
-      mail.line("App", appName),
-      mail.line("Version", record.getString("app_version")),
-      mail.line("System", record.getString("system")),
-      mail.line("Language", record.getString("language")),
-      mail.line("Account", email),
-      "",
-      message,
-      "",
-      "--",
-      "Reply to this email to answer: it goes to " + (email || "the account") + ".",
-      "In the admin UI: " + mail.adminLink(app, "feedback", record.id),
-    ].join("\n");
-
-    mail.sendSupport(app, "[" + appName + "] " + kind + ": " + mail.summary(message), text, email);
+    mail.sendOwner(app, {
+      subject: "[" + appName + "] " + kind,
+      intro: kind + " from the " + appName + " app",
+      fields: [
+        { label: "Kind", value: kind, as: "line" },
+        { label: "App", value: appName, as: "line" },
+        { label: "Version", value: record.getString("app_version"), as: "line" },
+        { label: "System", value: record.getString("system"), as: "line" },
+        { label: "Language", value: record.getString("language"), as: "line" },
+        { label: "Account", value: email, as: "line" },
+        { label: "Message", value: record.getString("message"), as: "quote" },
+      ],
+      footer: "To answer, use the account email above.\nIn the admin UI:",
+      link: mail.adminLink(app, "feedback", record.id),
+      replyTo: email,
+    });
   } catch (err) {
     app.logger().error("feedback email failed", "feedback", record.id, "error", String(err));
   }

@@ -84,7 +84,7 @@ account server, and the owner gets it by email. Migration `1793100000_feedback.j
 - **Email:** after each create the hook mails it to the email in the [owner file](PRIVACY.md#owner-file)
   (`ARES_OWNER_EMAIL`, read as `SUPPORT_TO` in `pb_hooks/lib/mail.js`,
   shared with the contact hook) from the server's sender, `Reply-To` the account's email, subject
-  `[Arestoteles] Idea: <first words>`, a plain body (kind, app, version, system, language, account email, the
+  `[Arestoteles] Idea`, a plain body (kind, app, version, system, language, account email, the
   message, a link to the record). A failed email is logged
   (`feedback email failed` in the admin UI's logs) and the record stays; the create never fails because of mail.
 - App side: `empire-ios` `Shared/Support/` (`POST /api/collections/feedback/records` with the Empire token).
@@ -300,10 +300,14 @@ error says both.
 | A deletion job still fails a day after the deletion | The owner | English, once per job |
 | An access-change job still fails after a day | The owner | English, once per job |
 
-The texts are in `pb_hooks/lib/mail.js`, the one mail module of every hook. "The owner" here means the superusers
-(`superusers()`: whoever can approve in the admin UI), not `SUPPORT_TO`, the address for what people write to him
-(feedback, the contact form). A failed email is logged (`approval request email failed`, `access request
-email failed`, `approved email failed`, `account deletion alert email failed`) and never fails the request.
+Account administration emails go to the superusers who can act in the admin UI. A failed email is logged
+(`approval request email failed`, `access request email failed`, `approved email failed`, or
+`account deletion alert email failed`) and never fails the request.
+
+Every email to the owner goes through the renderer in `pb_hooks/lib/mail.js`. Subjects use server text, and the body
+marks the start and end of the data. A field with `as: "line"` is flattened to one line, `as: "quote"` prefixes each
+line with `| `, and `as: "json"` pretty-prints JSON with line separators and controls escaped. HTML emails also
+escape the rendered text.
 
 ### Notifications (2026-10-25)
 

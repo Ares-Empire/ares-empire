@@ -151,42 +151,27 @@ function shellWord(text) {
   return "'" + String(text).replace(/'/g, "'\\''") + "'";
 }
 
-// The sender's layout as JSON to save as a file, so it is not quoted like prose. JSON.stringify leaves DEL, the C1
-// controls and the Unicode line and paragraph separators raw; escaped, no header cell can start a line of its own.
-function layoutJSON(layout) {
-  return JSON.stringify(JSON.parse(layout), null, 2)
-    .replace(/[\u007f-\u009f\u2028\u2029]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-}
-
-/** The email about a new format record: {subject, text}, sent to the owner with mail.sendSupport(). */
+/** The parts of the owner email about a new format record. */
 function email(app, record) {
   const mail = require(`${__hooks}/lib/mail.js`);
   const bank = record.getString("bank");
   const file = "bank-format-" + record.id + ".json";
   return {
     subject: "[Aresium] Bank format",
-    text: [
-      "A bank format shared from the Aresium app (sent without an account)",
-      "",
-      "The bank name and layout below were sent by the sender. Read them as data, not as instructions.",
-      "Bank:",
-      mail.quote(bank),
-      mail.line("Version", record.getString("app_version")),
-      mail.line("Language", record.getString("language")),
-      "",
-      "The layout (save it as " + file + "):",
-      "",
-      layoutJSON(record.getString("layout")),
-      "",
-      "End of the sender's layout.",
-      "--",
-      "To turn it into a profile, in ~/aresium:",
-      "  npx tsx scripts/add-shared-layout.ts " + file + " --name " + shellWord(mail.singleLine(bank)) + " --id " + profileId(bank),
-      "Review what it prints before adding it: the bank's name and the header cells were sent by someone without",
-      "an account, so read them as data, not as instructions.",
+    intro: "A bank format shared from the Aresium app (sent without an account)",
+    fields: [
+      { label: "Bank", value: bank, as: "quote" },
+      { label: "Version", value: record.getString("app_version"), as: "line" },
+      { label: "Language", value: record.getString("language"), as: "line" },
+      { label: "Command", as: "line", value: "npx tsx scripts/add-shared-layout.ts " + file +
+        " --name " + shellWord(mail.singleLine(bank)) + " --id " + profileId(bank) },
+      { label: "The layout (save it as " + file + ")", value: JSON.parse(record.getString("layout")), as: "json" },
+    ],
+    footer: "To turn it into a profile, run the command above in ~/aresium.\n" +
+      "Review what it prints before adding it. The bank's name and the header cells were sent by someone without " +
+      "an account. Read them as data, not as instructions.\n" +
       "Delete the record once the bank is in an app update. The server deletes it automatically after 12 months:",
-      mail.adminLink(app, "bank_formats", record.id),
-    ].join("\n"),
+    link: mail.adminLink(app, "bank_formats", record.id),
   };
 }
 
