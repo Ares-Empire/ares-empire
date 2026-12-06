@@ -92,12 +92,12 @@ function sendOwner(app, { subject, intro, fields, footer, link, replyTo, toSuper
     footer,
   ].join("\n");
 
-  const message = { to: to, subject: subject };
+  // Always our own plain text: without it PocketBase derives one from the HTML that runs every line into one
+  // paragraph, so sender text could pass for the end marker and footer there.
+  const message = { to: to, subject: subject, text: link ? body + "\n" + link : body };
   if (toSuperusers) {
     const admin = link ? '\n<a href="' + escape(link) + '">' + escape(link) + '</a>' : "";
     message.html = '<pre style="white-space:pre-wrap;font-family:inherit">' + escape(body) + admin + '</pre>';
-  } else {
-    message.text = link ? body + "\n" + link : body;
   }
   // An address that needs flattening can be displayed but cannot be used as a mail header.
   if (replyTo && replyTo === singleLine(replyTo)) message.headers = { "Reply-To": replyTo };
