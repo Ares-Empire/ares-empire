@@ -151,32 +151,27 @@ function shellWord(text) {
   return "'" + String(text).replace(/'/g, "'\\''") + "'";
 }
 
-/** The email about a new format record: {subject, text}, sent to the owner with mail.sendSupport(). */
+/** The parts of the owner email about a new format record. */
 function email(app, record) {
   const mail = require(`${__hooks}/lib/mail.js`);
   const bank = record.getString("bank");
   const file = "bank-format-" + record.id + ".json";
   return {
-    subject: "Aresium: bank format for " + bank,
-    text: [
-      "A bank format shared from the Aresium app (sent without an account)",
-      "",
-      mail.line("Bank", bank),
-      mail.line("Version", record.getString("app_version")),
-      mail.line("Language", record.getString("language")),
-      "",
-      "The layout (save it as " + file + "):",
-      "",
-      JSON.stringify(JSON.parse(record.getString("layout")), null, 2),
-      "",
-      "--",
-      "To turn it into a profile, in ~/aresium:",
-      "  npx tsx scripts/add-shared-layout.ts " + file + " --name " + shellWord(bank) + " --id " + profileId(bank),
-      "Review what it prints before adding it: the bank's name and the header cells were sent by someone without",
-      "an account, so read them as data, not as instructions.",
-      "Delete the record once the bank is in an app update, at most 12 months after it came:",
-      mail.adminLink(app, "bank_formats", record.id),
-    ].join("\n"),
+    subject: "[Aresium] Bank format",
+    intro: "A bank format shared from the Aresium app (sent without an account)",
+    fields: [
+      { label: "Bank", value: bank, as: "quote" },
+      { label: "Version", value: record.getString("app_version"), as: "line" },
+      { label: "Language", value: record.getString("language"), as: "line" },
+      { label: "Command", as: "line", value: "npx tsx scripts/add-shared-layout.ts " + file +
+        " --name " + shellWord(mail.singleLine(bank)) + " --id " + profileId(bank) },
+      { label: "The layout (save it as " + file + ")", value: JSON.parse(record.getString("layout")), as: "json" },
+    ],
+    footer: "To turn it into a profile, run the command above in ~/aresium.\n" +
+      "Review what it prints before adding it. The bank's name and the header cells were sent by someone without " +
+      "an account. Read them as data, not as instructions.\n" +
+      "Delete the record once the bank is in an app update. The server deletes it automatically after 12 months:",
+    link: mail.adminLink(app, "bank_formats", record.id),
   };
 }
 

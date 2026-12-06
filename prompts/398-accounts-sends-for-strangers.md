@@ -1,6 +1,6 @@
 # 398: Accounts, the contact and bank sends ready for strangers
 
-Status: draft
+Status: merged (2026-12-06), SAFE 364e046
 Branch: `codex/398-accounts-sends` · Worktree: `../ares-empire-398-accounts-sends` · Model: `gpt-6.2-sol`, effort `high`
 (server hooks with clear tests; the risk is in limits and deletion, where care matters more than a stronger model)
 Review: full review (code reachable from the internet, deletes data on a schedule)
