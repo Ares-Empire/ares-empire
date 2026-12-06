@@ -5,12 +5,12 @@
 //
 // A format is the engine's `CsvLayout` (aresium `src/engine/readers/types.ts`) as `shareableLayout` returns it: no
 // `name` or `profile`, and nothing in it that looks like personal data. The app checks that before it sends; this is
-// the second check, so a format is refused here even when the app has a bug. It looks at the shape and at every text,
-// not at what the format means (Claude reviews that when adding the bank). What looks like personal data, and the
+// the second check, so a format is refused here even when the app has a bug. It checks the shape, each text and the presence
+// of recognisable date and money labels in any header. What looks like personal data, and the
 // refusal of a bank's name, are in lib/personal-data.js (the bank requests use them too).
 
 const MAX_BYTES = 8192; // the layout as PocketBase stores it (JSON text); the field's maxSize is the same
-// A person's name cannot be told from a column's name; these limits on the header keep a whole row of data out.
+// Limits on the size of the layout and its parts.
 const MAX_CELLS = 80; // header cells, and the items of any list; column numbers are below it
 const MAX_TEXT = 80; // characters in any text of the layout
 const MAX_FIELDS = 40; // fields of any object (a CsvLayout has 16, its columns 19)
@@ -62,7 +62,7 @@ function utf8Bytes(text) {
 /**
  * The first reason to refuse a shared layout, or null when it may be kept: a code. `stored` is the layout as
  * PocketBase stored it (JSON text). Codes: personal_data, too_big, not_object, name, version, separator, header,
- * columns, shape. (The bank's name is checked by lib/personal-data.js's refuseBankName.)
+ * columns, shape, unrecognised_header. (The bank's name is checked by lib/personal-data.js's refuseBankName.)
  */
 function problem(stored) {
   if (utf8Bytes(stored) > MAX_BYTES) return "too_big";
@@ -86,6 +86,8 @@ function problem(stored) {
   if (!shapeOk(layout, 0)) return "shape";
   const personal = require(`${__hooks}/lib/personal-data.js`);
   if (texts(layout, []).some((text) => personal.looksPersonal(text))) return "personal_data";
+  const { hasHeaderWords } = require(`${__hooks}/lib/bank-header-words.js`);
+  if (!hasHeaderWords(layout.header, columns)) return "unrecognised_header";
   return null;
 }
 
@@ -116,6 +118,7 @@ const DETAILS = {
   version: "The layout's version must be 1.",
   separator: "The separator must be one of , ; tab |.",
   header: "The header must be a list of at most " + MAX_CELLS + " texts of at most " + MAX_TEXT + " characters.",
+  unrecognised_header: "The header must have recognisable labels for the date and money columns.",
   columns: "The columns must be an object of column numbers (0 to " + (MAX_CELLS - 1) + ") or lists of them.",
   shape: "Texts at most " + MAX_TEXT + " characters, numbers whole from 0 to " + MAX_CELLS + ", lists at most " +
     MAX_CELLS + " items, field names letters only, nothing nested deeper than columns.text.",
@@ -161,8 +164,6 @@ function email(app, record) {
     intro: "A bank format shared from the Aresium app (sent without an account)",
     fields: [
       { label: "Bank", value: bank, as: "quote" },
-      { label: "Version", value: record.getString("app_version"), as: "line" },
-      { label: "Language", value: record.getString("language"), as: "line" },
       { label: "Command", as: "line", value: "npx tsx scripts/add-shared-layout.ts " + file +
         " --name " + shellWord(mail.singleLine(bank)) + " --id " + profileId(bank) },
       { label: "The layout (save it as " + file + ")", value: JSON.parse(record.getString("layout")), as: "json" },
