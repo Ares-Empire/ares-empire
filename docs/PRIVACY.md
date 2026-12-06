@@ -261,7 +261,8 @@ AV-Vertrag).
 
 - Aresium users can choose to send a bank's file format without signing in. The account server keeps the bank name
   they type and the layout, with the creation time. The layout describes the header labels, column assignments,
-  separator, and date and number formats. The create hook discards the app version and language in the request body.
+  separator, and date and number formats. The create hook discards the app version and language in the request body. Records
+  saved before 2026-12-06 still hold the app version and language until they are cleared or deleted after 12 months.
   Only superusers can read the `bank_formats` collection ([ACCOUNTS.md](ACCOUNTS.md) → Bank formats shared from
   Aresium).
 - The app and server require recognisable labels on the mapped date and money columns whenever a layout has a
@@ -280,7 +281,8 @@ AV-Vertrag).
 ### Bank requests from Aresium (brief 26, 2026-10-27)
 
 - Aresium users can ask for a missing bank by sending its name without signing in. The account server keeps the
-  bank name and creation time. The create hook discards the app version and language in the request body. Only
+  bank name and creation time. The create hook discards the app version and language in the request body. Records
+  saved before 2026-12-06 still hold the app version and language until they are cleared or deleted after 12 months. Only
   superusers can read the `bank_requests` collection ([ACCOUNTS.md](ACCOUNTS.md) → Bank requests from Aresium).
 - The app and server apply the same checks to the bank name as for a bank format. They cannot identify a person's
   name typed as a bank name.
