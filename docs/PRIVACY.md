@@ -253,7 +253,8 @@ AV-Vertrag).
 - A hook mails each message through Resend to `the [owner file](#owner-file)` (IONOS), Reply-To the given address.
 - IP address: in the account server's request log for 5 days (as every request), and in PocketBase's in-memory rate
   limiter (5 per hour per address); not stored with the message.
-- Kept 12 months after the matter is closed (in the collection and the mailbox), deleted by hand in the admin UI.
+- Kept 12 months after the matter is closed. The account server deletes the record automatically 12 months after
+  the `handled` date set in the admin UI. The mailbox copy is deleted by hand.
 - Basis: Art. 6(1)(f) (answering enquiries).
 
 ### Bank formats shared from Aresium (brief 21, 2026-10-27)
@@ -270,8 +271,8 @@ AV-Vertrag).
 - A hook mails each format through Resend to `the [owner file](#owner-file)` (IONOS), without a Reply-To.
 - IP address: in the account server's request log for 5 days (as every request), and in PocketBase's in-memory rate
   limiter (5 per hour per address); not stored with the format.
-- Kept until the bank is added to Aresium, at most 12 months; deleted by hand (the record in the admin UI and the
-  email). The nightly backup keeps copies as for all account data (Backups below).
+- Kept until the bank is added to Aresium, at most 12 months. The account server deletes the record automatically
+  after 12 months. The email is deleted by hand. The nightly backup keeps copies as for all account data (Backups below).
 - Basis: Art. 6(1)(f) for the IP address in the logs and the rate limit (security); the format itself is no personal
   data. The public policy names it in its Aresium section before Aresium opens (To do 6).
 
@@ -287,8 +288,9 @@ AV-Vertrag).
 - A hook mails each request through Resend to `the [owner file](#owner-file)` (IONOS), without a Reply-To.
 - IP address: in the account server's request log for 5 days (as every request), and in PocketBase's in-memory rate
   limiter (5 per hour per address); not stored with the request.
-- Kept until handled (the bank added to Aresium, or decided against), at most 12 months; deleted by hand (the record
-  in the admin UI and the email). The nightly backup keeps copies as for all account data (Backups below).
+- Kept until handled (the bank added to Aresium, or decided against), at most 12 months. The account server deletes the
+  record automatically after 12 months. The email is deleted by hand. The nightly backup keeps copies as for all
+  account data (Backups below).
 - Basis: Art. 6(1)(f) for the IP address in the logs and the rate limit (security); the request itself is no personal
   data. The public policy names it in its Aresium section before Aresium opens (To do 6).
 

@@ -16,13 +16,5 @@ onRecordCreateRequest((e) => {
 onRecordAfterCreateSuccess((e) => {
   e.next();
 
-  const app = e.app;
-  const record = e.record;
-  try {
-    const mail = require(`${__hooks}/lib/mail.js`);
-    const message = require(`${__hooks}/lib/bank-formats.js`).email(app, record);
-    mail.sendSupport(app, message.subject, message.text);
-  } catch (err) {
-    app.logger().error("bank format email failed", "bank_formats", record.id, "error", String(err));
-  }
+  require(`${__hooks}/lib/support-sends.js`).notify(e.app, e.record, require(`${__hooks}/lib/bank-formats.js`).email);
 }, "bank_formats");
