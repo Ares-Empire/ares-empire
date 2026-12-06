@@ -120,7 +120,8 @@ email in `pb_hooks/lib/contact.js`.
   (`trustedProxy`, rightmost entry).
 - **Email:** within the shared daily mail cap, the hook mails it to the owner (`SUPPORT_TO`, `pb_hooks/lib/mail.js`) from the server's
   sender, `Reply-To` the given address, a plain body (kind, app, name, email, language, version and system when given,
-  the message or "(no message)", a link to the record). The body labels the sender's text as data before showing it.
+  the message or "(no message)", a link to the record). The body marks the sender's name and message with a
+  `| ` prefix on each line and marks the end of the sender's text before the reply and admin instructions.
   Subjects use the app and topic, for example `[Aresium] Problem` or `[Arestemis] Get the app`. Messages from the
   old general form use `[Website] Kontakt` or `[Website] Contact`. A failed email is logged (`contact email failed`)
   and the record stays.
@@ -173,7 +174,7 @@ what looks like personal data, and the refusal of a bank's name, in `pb_hooks/li
 - **Rate limit:** at most 5 creates per hour per sender address (rule `bank_formats:create`, 3600 s; the address as for
   the contact form).
 - **Email:** within the shared daily mail cap, the hook mails it to the owner (`SUPPORT_TO`, `pb_hooks/lib/mail.js`), no Reply-To,
-  subject `Aresium: bank format for <bank>`, a plain body: bank, app version, language, the layout pretty-printed, the
+  subject `[Aresium] Bank format`, a plain body with the quoted bank name, app version, language, the layout pretty-printed, the
   command that turns it into a bank profile (`npx tsx scripts/add-shared-layout.ts bank-format-<record id>.json --name
   '<bank>' --id <id>` in `~/aresium`, the name quoted as one shell word) and a link to the record. A failed email is
   logged (`bank format email failed`) and the record stays.
@@ -211,7 +212,7 @@ account. Brief `empire-ios/prompts/26-bank-request-inbox.md` (the app side: brie
 - **Rate limit:** at most 5 creates per hour per sender address (rule `bank_requests:create`, 3600 s; the address as
   for the contact form).
 - **Email:** within the shared daily mail cap, the hook mails it to the owner (`SUPPORT_TO`, `pb_hooks/lib/mail.js`), no Reply-To,
-  subject `[Aresium] Bank wish: <bank>`, a plain body: bank, app version, language, what to do and a link to the
+  subject `[Aresium] Bank wish`, a plain body with the quoted bank name, app version, language, what to do and a link to the
   record. A failed email is logged (`bank request email failed`) and the record stays.
 - **Handling a request** (Claude): find how the bank's customers download their payments as a file (website and app)
   and the file's format; add the bank to the guide (`empire-ios` `Aresium/Aresium/Guide/bank-steps.json`, researched
@@ -229,11 +230,12 @@ PocketBase's hourly per-address limit still applies without grouping IPv6 addres
 The three collections share 30 individual email slots per UTC day. PocketBase reserves each slot with the record
 and sets `mailed` after SMTP confirms the send. An unsuccessful or interrupted attempt still uses its slot.
 At rollout, existing records from that UTC day use slots because the earlier hooks attempted to mail them.
-Further submissions stay in the admin UI. The daily job runs at 00:05 UTC and sends one alert for the previous UTC
-day when its mail cap was exceeded, with the total number of submissions whose emails were suppressed.
+Further submissions stay in the admin UI. The job runs at 00:05 UTC and sends one alert covering all past UTC days
+that still need an alert, with the number of suppressed emails for each day. The next run retries missed or failed
+alerts. If SMTP accepted the message but PocketBase could not record the result, a retry can repeat the alert.
 
 The same job expires records and logs the deleted count for each collection. Run it in the admin UI under
-Settings → Crons → `empire-support-sends`. A run can claim the previous day's alert once.
+Settings → Crons → `empire-support-sends`. The job logs whether the overflow alert was sent or needs another attempt.
 
 ## Accounts in every app (2026-10-25)
 
