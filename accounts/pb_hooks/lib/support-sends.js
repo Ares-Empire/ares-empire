@@ -101,13 +101,29 @@ function expiryCutoff(date) {
 }
 
 function daily(app) {
+  // The cron and a manual run can overlap. Only one run in this PocketBase process owns the claim.
+  const store = app.store();
+  const lock = "empire-support-sends-running";
+  let acquired = false;
+  store.getOrSet(lock, () => {
+    acquired = true;
+    return true;
+  });
+  if (!acquired) return;
+  try {
+    runDaily(app);
+  } finally {
+    store.remove(lock);
+  }
+}
+
+function runDaily(app) {
   const date = now();
   const cutoff = expiryCutoff(date);
-  const previous = midnight(date);
-  previous.setUTCDate(previous.getUTCDate() - 1);
-  const day = dayOf(previous);
+  const params = { today: dayOf(date) };
+  const claimed = "day < {:today} AND alert_claimed = 1";
   const counts = {};
-  const alerts = arrayOf(new DynamicModel({ suppressed: 0 }));
+  const alerts = arrayOf(new DynamicModel({ day: "", suppressed: 0 }));
   app.runInTransaction((tx) => {
     for (const collection of COLLECTIONS) {
       const field = collection === "contact" ? "handled" : "created";
@@ -116,25 +132,32 @@ function daily(app) {
         DELETE FROM ${collection} WHERE ${field} != '' AND ${field} < {:cutoff}
       `, { cutoff }).execute().rowsAffected();
     }
+    // A surviving claim belongs to an interrupted run. Sent alerts are removed after SMTP confirms the send.
+    query(tx, `UPDATE support_send_days SET alert_claimed = 0 WHERE ${claimed}`, params).execute();
     query(tx, `
       UPDATE support_send_days SET alert_claimed = 1
-      WHERE day = {:day} AND suppressed > 0 AND alert_claimed = 0
-      RETURNING suppressed
-    `, { day }).all(alerts);
-    query(tx, "DELETE FROM support_send_days WHERE day < {:day}", { day }).execute();
+      WHERE day < {:today} AND suppressed > 0 AND alert_claimed = 0
+    `, params).execute();
+    query(tx, `SELECT day, suppressed FROM support_send_days WHERE ${claimed} ORDER BY day`, params).all(alerts);
+    query(tx, "DELETE FROM support_send_days WHERE day < {:today} AND suppressed = 0", params).execute();
   });
   app.logger().info("support sends expired",
     "contact", counts.contact, "bank_formats", counts.bank_formats, "bank_requests", counts.bank_requests);
-  if (alerts.length) {
-    try {
-      require(`${__hooks}/lib/mail.js`).sendSupport(app, "[Ares Empire] Support send limit reached",
-        `${alerts[0].suppressed} additional submissions arrived on ${day} (UTC) after the daily email limit.\n` +
-        "The records are in the admin screen under contact, bank_formats and bank_requests.\n" +
-        app.settings().meta.appURL + "/_/");
-    } catch (err) {
-      app.logger().error("support sends overflow alert failed", "day", day, "error", String(err));
-    }
+  if (!alerts.length) return;
+
+  const lines = alerts.map(({ day, suppressed }) =>
+    `${suppressed} additional submissions arrived on ${day} (UTC) after the daily email limit.`);
+  try {
+    require(`${__hooks}/lib/mail.js`).sendSupport(app, "[Ares Empire] Support send limit reached",
+      lines.join("\n") + "\nThe records are in the admin screen under contact, bank_formats and bank_requests.\n" +
+      app.settings().meta.appURL + "/_/");
+  } catch (err) {
+    query(app, `UPDATE support_send_days SET alert_claimed = 0 WHERE ${claimed}`, params).execute();
+    app.logger().error("support sends overflow alert failed", "days", alerts.length, "error", String(err));
+    return;
   }
+  query(app, `DELETE FROM support_send_days WHERE ${claimed}`, params).execute();
+  app.logger().info("support sends overflow alert sent", "days", alerts.length);
 }
 
 module.exports = { create, notify, daily };

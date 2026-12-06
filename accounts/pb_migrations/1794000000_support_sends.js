@@ -13,6 +13,14 @@ migrate((app) => {
     }
     app.save(collection);
   }
+  // Keep old contacts editable under the new pattern. GLOB matches non-NUL controls and instr finds embedded NULs.
+  const legacyNames = arrayOf(new DynamicModel({ id: "", name: "" }));
+  app.db().newQuery("SELECT id, name FROM contact WHERE name GLOB {:pattern} OR instr(name, char(0)) > 0")
+    .bind({ pattern: "*[\x01-\x1f\x7f\u0085\u2028\u2029]*" }).all(legacyNames);
+  for (const row of legacyNames) {
+    app.db().newQuery("UPDATE contact SET name = {:name} WHERE id = {:id}")
+      .bind({ id: row.id, name: row.name.replace(/[\x00-\x1f\x7f\u0085\u2028\u2029]/g, " ") }).execute();
+  }
   // Daily counts and SMTP reservations survive restarts and deletion of individual records.
   app.db().newQuery(`
     CREATE TABLE support_send_days (

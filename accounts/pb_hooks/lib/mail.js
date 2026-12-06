@@ -85,6 +85,15 @@ function line(label, value) {
   return (label + ":").padEnd(10) + (value || "–");
 }
 
+function singleLine(text) {
+  return text.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
+}
+
+function quote(text) {
+  return text.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/)
+    .map((part) => "| " + singleLine(part)).join("\n");
+}
+
 // The record in the admin UI, for the end of a mail.
 function adminLink(app, collection, id) {
   return app.settings().meta.appURL + "/_/#/collections?collection=" + collection + "&recordId=" + id;
@@ -190,6 +199,6 @@ function deletionStuck(job) {
 
 module.exports = {
   SUPPORT_TO, sendSupport, superusers, sendToSuperusers, sendToAccount,
-  summary, line, adminLink,
+  summary, line, singleLine, quote, adminLink,
   signUp, accessRequest, approved, deletionStuck,
 };
