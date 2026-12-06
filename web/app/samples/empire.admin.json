@@ -180,6 +180,11 @@
     {
       "at": "2026-12-06",
       "project": "aresium",
+      "text": "Before the App Store, everything Aresium sends was checked for what it gives away. Contact & support without a login now asks for a name and shows the exact line that goes with the message (app, version, iOS, language). A bank's layout is shared only when its first line really is a header, so no payment's text can go with it; the server refuses any other and no longer keeps the app's version or language with it. Both changes come with the next build. In App Store Connect, Aresium is set to free in 174 countries, released by hand after Apple's review."
+    },
+    {
+      "at": "2026-12-06",
+      "project": "aresium",
       "text": "Aresium 1.0 is on TestFlight (build 32), the version meant for the App Store. Settings lists every import, and any import can be deleted again with the payments it added; when a new payment matches one already there only by day and amount, Aresium asks whether it is the same. And a sort that fails after an update no longer locks anyone out: the app opens with the payments as they were stored."
     },
     {
