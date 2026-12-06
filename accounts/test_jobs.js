@@ -1,8 +1,18 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+
+// Skipped where no engine checkout has the file (CI, the server, an engine branch from before brief 404).
+const engine = process.env.ARESIUM_CHECKOUT || path.join(os.homedir(), "aresium");
+const source = path.join(engine, "src/engine/readers/header-words.cjs");
+test("bank header recognition matches the engine copy", { skip: !fs.existsSync(source) }, () => {
+  const copy = path.join(__dirname, "pb_hooks/lib/bank-header-words.js");
+  assert.equal(fs.readFileSync(copy, "utf8"), fs.readFileSync(source, "utf8"),
+    "Run bash accounts/sync-bank-header-words.sh with the Aresium checkout.");
+});
 
 let sequence = 0;
 
@@ -342,12 +352,13 @@ test("bank format owner mail contains sender data and keeps the escaped JSON cop
     bank: value("bank"), app_version: value("version"), language: value("language"), layout: JSON.stringify(layout),
   });
   const data = assertOwnerMail(messages, { subject: "[Aresium] Bank format", footer, fields: {
-    bank: "| ", version: "Version:", language: "Language:", header: '    "',
+    bank: "| ", header: '    "',
   } });
   assert.deepEqual(JSON.parse(data.slice(data.indexOf("{")).join("\n")), layout);
+  assert.doesNotMatch(messages[0].text, /sender-version|sender-language/);
 });
 
-test("bank wish owner mail contains every sender field inside the data section", () => {
+test("bank wish owner mail contains the bank name inside the data section", () => {
   const { messages, runHook } = mailFixture();
   const footer = "What to do: find how this bank's customers download their payments as a file (on the website and in " +
     "the app) and the file's format. Add the bank to the guide (empire-ios Aresium/Aresium/Guide/bank-steps.json; " +
@@ -358,8 +369,9 @@ test("bank wish owner mail contains every sender field inside the data section",
     bank: value("bank"), app_version: value("version"), language: value("language"),
   });
   assertOwnerMail(messages, { subject: "[Aresium] Bank wish", footer, fields: {
-    bank: "| ", version: "Version:", language: "Language:",
+    bank: "| ",
   } });
+  assert.doesNotMatch(messages[0].text, /sender-version|sender-language/);
 });
 
 test("feedback owner mail contains every sender field inside the data section", () => {

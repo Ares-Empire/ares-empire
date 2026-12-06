@@ -8,6 +8,9 @@
 // check, for an app with a bug.
 onRecordCreateRequest((e) => {
   require(`${__hooks}/lib/bank-formats.js`).refuseUnsafe(e);
+  // Older apps still send these fields. Keep only the bank submission itself.
+  e.record.set("app_version", "");
+  e.record.set("language", "");
   e.next();
 }, "bank_formats");
 
