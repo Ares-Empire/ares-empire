@@ -27,7 +27,7 @@ onRecordCreateRequest((e) => {
   const record = e.record;
   const requested = accounts.values(record, "requested");
   try {
-    mail.sendToSuperusers(e.app, mail.signUp({
+    mail.sendOwner(e.app, mail.signUp({
       email: record.email(),
       name: record.getString("name"),
       requested: accounts.names(requested),
@@ -60,7 +60,7 @@ onRecordUpdateRequest((e) => {
   const asked = accounts.without(requested, was.requested);
   if (asked.length && record.getBool("approved") && !e.hasSuperuserAuth()) {
     try {
-      mail.sendToSuperusers(e.app, mail.accessRequest({
+      mail.sendOwner(e.app, mail.accessRequest({
         email: record.email(),
         name: record.getString("name"),
         asked: accounts.names(asked),

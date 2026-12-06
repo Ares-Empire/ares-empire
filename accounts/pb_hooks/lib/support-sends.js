@@ -84,7 +84,7 @@ function notify(app, record, makeMessage) {
   const collection = record.collection().name;
   try {
     const message = makeMessage(app, record);
-    require(`${__hooks}/lib/mail.js`).sendSupport(app, message.subject, message.text, message.replyTo);
+    require(`${__hooks}/lib/mail.js`).sendOwner(app, message);
     query(app, `UPDATE ${collection} SET mailed = 1 WHERE id = {:id}`, { id: record.id }).execute();
   } catch (err) {
     const label = { contact: "contact", bank_formats: "bank format", bank_requests: "bank request" }[collection];
@@ -145,12 +145,18 @@ function runDaily(app) {
     "contact", counts.contact, "bank_formats", counts.bank_formats, "bank_requests", counts.bank_requests);
   if (!alerts.length) return;
 
-  const lines = alerts.map(({ day, suppressed }) =>
-    `${suppressed} additional submissions arrived on ${day} (UTC) after the daily email limit.`);
   try {
-    require(`${__hooks}/lib/mail.js`).sendSupport(app, "[Ares Empire] Support send limit reached",
-      lines.join("\n") + "\nThe records are in the admin screen under contact, bank_formats and bank_requests.\n" +
-      app.settings().meta.appURL + "/_/");
+    require(`${__hooks}/lib/mail.js`).sendOwner(app, {
+      subject: "[Ares Empire] Support send limit reached",
+      intro: "The daily support email limit was reached.",
+      fields: alerts.map(({ day, suppressed }) => ({
+        label: "Submissions",
+        value: `${suppressed} additional submissions arrived on ${day} (UTC) after the daily email limit.`,
+        as: "line",
+      })),
+      footer: "The records are in the admin screen under contact, bank_formats and bank_requests.",
+      link: app.settings().meta.appURL + "/_/",
+    });
   } catch (err) {
     query(app, `UPDATE support_send_days SET alert_claimed = 0 WHERE ${claimed}`, params).execute();
     app.logger().error("support sends overflow alert failed", "days", alerts.length, "error", String(err));
