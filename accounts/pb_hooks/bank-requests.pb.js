@@ -8,6 +8,9 @@
 // bank name (lib/personal-data.js); the app checks first, this is the second check, for an app with a bug.
 onRecordCreateRequest((e) => {
   require(`${__hooks}/lib/personal-data.js`).refuseBankName(e);
+  // Older apps still send these fields. Keep only the bank submission itself.
+  e.record.set("app_version", "");
+  e.record.set("language", "");
   e.next();
 }, "bank_requests");
 
@@ -23,8 +26,6 @@ onRecordAfterCreateSuccess((e) => {
       intro: "A bank wish from Aresium's bank guide (sent without an account)",
       fields: [
         { label: "Bank", value: record.getString("bank"), as: "quote" },
-        { label: "Version", value: record.getString("app_version"), as: "line" },
-        { label: "Language", value: record.getString("language"), as: "line" },
       ],
       footer: "What to do: find how this bank's customers download their payments as a file (on the website and in " +
         "the app) and the file's format. Add the bank to the guide (empire-ios Aresium/Aresium/Guide/bank-steps.json; " +
