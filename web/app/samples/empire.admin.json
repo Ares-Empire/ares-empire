@@ -178,6 +178,11 @@
   "addable": [],
   "chronicle": [
     {
+      "at": "2026-12-06",
+      "project": "empire",
+      "text": "The contact form and the bank sends are ready for strangers before Aresium goes to the App Store: each kind of send takes at most 300 a day and the owner gets at most 30 emails a day from them, records delete themselves after 12 months, and every email to the owner is built in one place, so nothing a sender types can pass for the server's own lines."
+    },
+    {
       "at": "2026-12-05",
       "project": "aresium",
       "text": "Aresium's layout chooser now swipes as the lock screen's wallpapers do (build 31): its row of cards is the iPhone's own scrolling, one card a swipe, springing back at the ends, instead of a gesture and spring of its own."
