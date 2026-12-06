@@ -154,27 +154,29 @@ what looks like personal data, and the refusal of a bank's name, in `pb_hooks/li
 
 - **Request:** `POST https://auth.ares-empire.de/api/collections/bank_formats/records`, `Content-Type:
   application/json`, `Accept-Language: de` or `en`, no `Authorization` (a token is accepted, not needed, and nothing
-  ties the format to it): `{"bank": "Sparda-Bank Berlin", "layout": {…}, "app_version": "1.0 (12)", "language": "de"}`.
+  ties the format to it): `{"bank": "Sparda-Bank Berlin", "layout": {…}}`. The create hook blanks `app_version` and
+  `language` if a client supplies them. The refusal language comes from `Accept-Language`.
 - **Collection `bank_formats`:** `bank` (required, ≤ 100, one line with a visible character), `layout` (json, required,
-  ≤ 8192 bytes as stored), `app_version` (≤ 40; letters, digits, space and `.()+_-`), `language` (`en`, `de`), `created`.
+  ≤ 8192 bytes as stored) and `created`.
   Create open to everyone; list, view, update and delete for superusers only (admin UI → Collections → bank_formats).
 - **The server's check** before the save (the app's `shareableLayout` checks first; this second check refuses a format
   even when the app has a bug): `layout` a JSON object; no `name` or `profile` (the bank's name goes in `bank`);
   `version` 1; `separator` `,` `;` tab or `|`; `header` a list of ≤ 80 texts of ≤ 80 characters; `columns` an object of
   column numbers 0–79 or lists of them; elsewhere only texts ≤ 80 characters, whole numbers 0–80, true/false/null, lists
   ≤ 80 items, field names of letters, nothing nested deeper than `columns.text`. No text anywhere, and not the bank's
-  name, may look like an IBAN, an email address, a date, an amount, 5+ digits in a row or 8+ digits in groups. The
-  check looks at the shape and the texts only, not at what the format means (Claude reviews that when adding the bank).
+  name, may look like an IBAN, an email address, a date, an amount, 5+ digits in a row or 8+ digits in groups.
+  A nonempty header needs recognisable labels on the mapped date and amount columns, or on the date, debit and
+  credit columns. Refresh the engine's rule in PocketBase with `bash accounts/sync-bank-header-words.sh [path/to/aresium]`.
 - **Answers:** `200` with the record. `400` from the check: `{"status": 400, "message": <a sentence in the request's
   language>, "data": {"layout" or "bank": {"code", "message"}}}`, code `personal_data`, `too_big`, `not_object`,
-  `name`, `version`, `separator`, `header`, `columns` or `shape` (the data's message is an English detail, like
-  PocketBase's own). `400` from PocketBase's field checks ("Failed to create record.", `data.<field>.code`
-  `validation_…`): a missing, blank or multi-line bank, a bank over 100, a bad `app_version` or `language`. `429`
+  `name`, `version`, `separator`, `header`, `columns`, `shape` or `unrecognised_header` (the data's message is
+  an English detail, like PocketBase's own). `400` from PocketBase's field checks ("Failed to create record.", `data.<field>.code`
+  `validation_…`): a missing, blank or multi-line bank, or a bank over 100 characters. `429`
   ("Too Many Requests.") from the rate limit.
 - **Rate limit:** at most 5 creates per hour per sender address (rule `bank_formats:create`, 3600 s; the address as for
   the contact form).
 - **Email:** within the shared daily mail cap, the hook mails it to the owner (`SUPPORT_TO`, `pb_hooks/lib/mail.js`), no Reply-To,
-  subject `[Aresium] Bank format`, a plain body with the quoted bank name, app version, language, the layout pretty-printed, the
+  subject `[Aresium] Bank format`, a plain body with the quoted bank name, the layout pretty-printed, the
   command that turns it into a bank profile (`npx tsx scripts/add-shared-layout.ts bank-format-<record id>.json --name
   '<bank>' --id <id>` in `~/aresium`, the name quoted as one shell word) and a link to the record. A failed email is
   logged (`bank format email failed`) and the record stays.
@@ -186,33 +188,31 @@ what looks like personal data, and the refusal of a bank's name, in `pb_hooks/li
 ## Bank requests from Aresium (`bank_requests`, 2026-10-27)
 
 In Aresium's bank guide, someone whose bank is not listed sends its name in two taps ("Tell us about your bank"), so
-the owner knows which banks to add. Only the name they typed, the app's version and language; no file, no payment, no
-account. Brief `empire-ios/prompts/26-bank-request-inbox.md` (the app side: brief 25); migration
-`1793600000_bank_requests.js`, hook `pb_hooks/bank-requests.pb.js`, the check of the name in
+the owner knows which banks to add. The bank name is the only content retained. Brief
+`empire-ios/prompts/26-bank-request-inbox.md` (the app side: brief 25); migration `1793600000_bank_requests.js`, hook
+`pb_hooks/bank-requests.pb.js`, the check of the name in
 `pb_hooks/lib/personal-data.js` (the same as a bank format's name).
 
 - **Request:** `POST https://auth.ares-empire.de/api/collections/bank_requests/records`, `Content-Type:
   application/json`, `Accept-Language: de` or `en`, no `Authorization` (a token is accepted, not needed, and nothing
-  ties the request to it): `{"bank": "Sparda-Bank Berlin", "app_version": "1.0 (12)", "language": "de"}`.
-  `app_version` and `language` may be left out.
-- **Collection `bank_requests`:** `bank` (required, ≤ 100, one line with a visible character), `app_version` (≤ 40;
-  letters, digits, space and `.()+_-`), `language` (`en`, `de`, optional), `created`. Create open to everyone; list,
-  view, update and delete for superusers only (admin UI → Collections → bank_requests).
+  ties the request to it): `{"bank": "Sparda-Bank Berlin"}`. The create hook blanks `app_version` and `language` if a
+  client supplies them. The refusal language comes from `Accept-Language`.
+- **Collection `bank_requests`:** `bank` (required, ≤ 100, one line with a visible character) and `created`.
+  Create open to everyone; list, view, update and delete for superusers only (admin UI → Collections → bank_requests).
 - **The server's check** before the save (the app checks first): the bank's name may not look like an IBAN, an email
   address, a date, an amount, 5+ digits in a row or 8+ digits in groups. Names such as "1822direkt", "N26" or
   "Bank 1 Saar" are taken.
-- **Answers:** `200` with the record (`id`, `bank`, `app_version`, `language`, `created`, …). `400` from the check:
+- **Answers:** `200` with the record (`id`, `bank`, `created`, …). `400` from the check:
   `{"status": 400, "message": <a sentence in the request's language>, "data": {"bank": {"code": "personal_data",
   "message": <an English detail>}}}`; the sentence is the bank formats' ("The bank's name looks like personal data (an
   IBAN, an email address, a date, an amount or a long number). Type only the bank's name." / "Der Name der Bank sieht
   wie persönliche Daten aus (…). Gib nur den Namen der Bank ein."). `400` from PocketBase's field checks ("Failed to
-  create record.", `data.<field>.code` `validation_…`): a missing, blank or multi-line bank, a bank over 100, a bad
-  `app_version` or `language`. `429` (`{"status": 429, "message": "Too Many Requests.", "data": {}}`) from the rate
-  limit.
+  create record.", `data.<field>.code` `validation_…`): a missing, blank or multi-line bank, or a bank over 100
+  characters. `429` (`{"status": 429, "message": "Too Many Requests.", "data": {}}`) from the rate limit.
 - **Rate limit:** at most 5 creates per hour per sender address (rule `bank_requests:create`, 3600 s; the address as
   for the contact form).
 - **Email:** within the shared daily mail cap, the hook mails it to the owner (`SUPPORT_TO`, `pb_hooks/lib/mail.js`), no Reply-To,
-  subject `[Aresium] Bank wish`, a plain body with the quoted bank name, app version, language, what to do and a link to the
+  subject `[Aresium] Bank wish`, a plain body with the quoted bank name, what to do and a link to the
   record. A failed email is logged (`bank request email failed`) and the record stays.
 - **Handling a request** (Claude): find how the bank's customers download their payments as a file (website and app)
   and the file's format; add the bank to the guide (`empire-ios` `Aresium/Aresium/Guide/bank-steps.json`, researched

@@ -259,16 +259,17 @@ AV-Vertrag).
 
 ### Bank formats shared from Aresium (brief 21, 2026-10-27)
 
-- Anyone using Aresium, no account needed (the app sends no login). When Aresium does not know someone's bank, they can
-  send the file's format so Claude can add the bank for everyone: the bank's name they type, the file's header names,
-  which column means what, the separator, date and number style, the app's version and language, created. Never a
-  payment, amount, IBAN, name or the account. Collection `bank_formats` on the account server; superusers only can
-  read it ([ACCOUNTS.md](ACCOUNTS.md) → Bank formats shared from Aresium).
-- No personal data in the record: the app refuses to send a format whose header or status words look like an IBAN or
-  account number, an email address, a date, an amount or 5+ digits, and the server refuses the same again, also in the
-  bank's name (`pb_hooks/lib/bank-formats.js`, `pb_hooks/lib/personal-data.js`). A person's name in a column's name cannot be detected; header cells are
-  limited to 80 characters.
-- A hook mails each format through Resend to `the [owner file](#owner-file)` (IONOS), without a Reply-To.
+- Aresium users can choose to send a bank's file format without signing in. The account server keeps the bank name
+  they type and the layout, with the creation time. The layout describes the header labels, column assignments,
+  separator, and date and number formats. The create hook discards the app version and language in the request body.
+  Only superusers can read the `bank_formats` collection ([ACCOUNTS.md](ACCOUNTS.md) → Bank formats shared from
+  Aresium).
+- The app and server require recognisable labels on the mapped date and money columns whenever a layout has a
+  header. This prevents a payment row or title without those labels from going through as a header. The app and
+  server also reject text that looks like an IBAN, account number, email address, date, amount or long number.
+  These text checks cannot identify a person's name embedded in a column label or typed as a bank name.
+- Within the daily mail cap, a hook sends the bank name and layout through Resend to the
+  [owner](#owner-file) (IONOS). The email has no Reply-To.
 - IP address: in the account server's request log for 5 days (as every request), and in PocketBase's in-memory rate
   limiter (5 per hour per address); not stored with the format.
 - Kept until the bank is added to Aresium, at most 12 months. The account server deletes the record automatically
@@ -278,14 +279,13 @@ AV-Vertrag).
 
 ### Bank requests from Aresium (brief 26, 2026-10-27)
 
-- Anyone using Aresium, no account needed (the app sends no login). When their bank is not in Aresium's bank guide,
-  they can send its name so the owner knows which banks to add: the bank's name they type, the app's version and
-  language (optional), created. No file, payment or account. Collection `bank_requests` on the account server;
-  superusers only can read it ([ACCOUNTS.md](ACCOUNTS.md) → Bank requests from Aresium).
-- No personal data in the record: the app refuses to send a name that looks like an IBAN or account number, an email
-  address, a date, an amount or 5+ digits, and the server refuses the same again (`pb_hooks/lib/personal-data.js`,
-  the check of a bank format's name). A person's name typed instead of the bank's cannot be detected.
-- A hook mails each request through Resend to `the [owner file](#owner-file)` (IONOS), without a Reply-To.
+- Aresium users can ask for a missing bank by sending its name without signing in. The account server keeps the
+  bank name and creation time. The create hook discards the app version and language in the request body. Only
+  superusers can read the `bank_requests` collection ([ACCOUNTS.md](ACCOUNTS.md) → Bank requests from Aresium).
+- The app and server apply the same checks to the bank name as for a bank format. They cannot identify a person's
+  name typed as a bank name.
+- Within the daily mail cap, a hook sends the bank name through Resend to the [owner](#owner-file) (IONOS). The
+  email has no Reply-To.
 - IP address: in the account server's request log for 5 days (as every request), and in PocketBase's in-memory rate
   limiter (5 per hour per address); not stored with the request.
 - Kept until handled (the bank added to Aresium, or decided against), at most 12 months. The account server deletes the
