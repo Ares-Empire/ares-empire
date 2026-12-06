@@ -5,9 +5,10 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
+// Skipped where no engine checkout has the file (CI, the server, an engine branch from before brief 404).
 const engine = process.env.ARESIUM_CHECKOUT || path.join(os.homedir(), "aresium");
-test("bank header recognition matches the engine copy", { skip: !fs.existsSync(engine) }, () => {
-  const source = path.join(engine, "src/engine/readers/header-words.cjs");
+const source = path.join(engine, "src/engine/readers/header-words.cjs");
+test("bank header recognition matches the engine copy", { skip: !fs.existsSync(source) }, () => {
   const copy = path.join(__dirname, "pb_hooks/lib/bank-header-words.js");
   assert.equal(fs.readFileSync(copy, "utf8"), fs.readFileSync(source, "utf8"),
     "Run bash accounts/sync-bank-header-words.sh with the Aresium checkout.");
