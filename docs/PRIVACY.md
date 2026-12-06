@@ -77,7 +77,7 @@ AV-Vertrag).
 | **How long** | Until the account is deleted. Unapproved sign-ups stay until the owner approves or deletes them (no automatic clean-up). |
 | **Emails** (Resend) | Confirmation link, password reset, "login from a new location" alert (PocketBase built-in), "approved" mail to the person; to the superusers an approval request naming the new account's email (`pb_hooks/accounts.pb.js`). |
 | **Notifications** (push service, since 2026-10-25) | To the account itself: that its apps are ready (none to the owner about other accounts: he gets sign-ups and requests by email, 2026-10-26) (`pb_hooks/lib/push.js`). Through Apple once the APNs key exists (push service below). |
-| **Logs** | PocketBase's request log, with the visitor's IP (Caddy's `X-Forwarded-For`, `trustedProxy` in the first migration). Settings → Logs on the server (lead, 2026-10-24): `maxDays` 5, `logIP` true, `logAuthId` false, so 5 days, with IP, without the account. |
+| **Logs** | PocketBase's request log, without the visitor's IP. Settings → Logs on the server: `maxDays` 5, `logIP` false since 2026-12-07 (owner: store no IPs; true from 2026-10-24), `logAuthId` false, so 5 days, without IP and account. The IP (Caddy's `X-Forwarded-For`, `trustedProxy` in the first migration) is still read in memory for the rate limits. |
 | **New-location alerts** | `_authOrigins` rows: `collectionRef`, `recordRef` (the account), `fingerprint`, `created`, `updated`. PocketBase 0.40.6 (`apis/record_helpers.go`, `authAlert`): `fingerprint = MD5(ip + userAgent)`, the user agent cut to 200 characters; no plain IP is stored. Made or refreshed at each login (password, OTP, OAuth2; not at a token refresh); at most 5 per account (`maxAuthOrigins`, the oldest go); deleted when the password changes or the account is deleted (`core/auth_origin_model.go`). A login with a new fingerprint (not the first login) emails the person the time, IP and user agent. |
 | **Admins** | See the email, name, creation time, requested apps and whether the email is confirmed of accounts waiting for approval and of approved accounts that asked for another app, to decide them (`admin-visibility.pb.js`, hub `GET /api/empire/approvals`). |
 | **Basis** | Account and login: Art. 6(1)(b) GDPR. Logs, rate limits, alerts: Art. 6(1)(f) (security). |
@@ -251,8 +251,8 @@ AV-Vertrag).
   account section covers it). A request is only a contact message. The public policy has its Arestemis section since 2026-11-07 (section 6 "Arestemis", Groq and Cloudflare
   in sections 7 and 8; the owner: "lets update now, be safe"), so the `arestemis` service may go to other people.
 - A hook mails each message through Resend to `the [owner file](#owner-file)` (IONOS), Reply-To the given address.
-- IP address: in the account server's request log for 5 days (as every request), and in PocketBase's in-memory rate
-  limiter (5 per hour per address); not stored with the message.
+- IP address: only in PocketBase's in-memory rate limiter (5 per hour per address); not in the request log (since
+  2026-12-07) and not stored with the message.
 - Kept 12 months after the matter is closed. The account server deletes the record automatically 12 months after
   the `handled` date set in the admin UI. The mailbox copy is deleted by hand.
 - Basis: Art. 6(1)(f) (answering enquiries).
@@ -271,8 +271,8 @@ AV-Vertrag).
   These text checks cannot identify a person's name embedded in a column label or typed as a bank name.
 - Within the daily mail cap, a hook sends the bank name and layout through Resend to the
   [owner](#owner-file) (IONOS). The email has no Reply-To.
-- IP address: in the account server's request log for 5 days (as every request), and in PocketBase's in-memory rate
-  limiter (5 per hour per address); not stored with the format.
+- IP address: only in PocketBase's in-memory rate limiter (5 per hour per address); not in the request log (since
+  2026-12-07) and not stored with the format.
 - Kept until the bank is added to Aresium, at most 12 months. The account server deletes the record automatically
   after 12 months. The email is deleted by hand. The nightly backup keeps copies as for all account data (Backups below).
 - Basis: Art. 6(1)(f) for the IP address in the logs and the rate limit (security); the format itself is no personal
@@ -288,8 +288,8 @@ AV-Vertrag).
   name typed as a bank name.
 - Within the daily mail cap, a hook sends the bank name through Resend to the [owner](#owner-file) (IONOS). The
   email has no Reply-To.
-- IP address: in the account server's request log for 5 days (as every request), and in PocketBase's in-memory rate
-  limiter (5 per hour per address); not stored with the request.
+- IP address: only in PocketBase's in-memory rate limiter (5 per hour per address); not in the request log (since
+  2026-12-07) and not stored with the request.
 - Kept until handled (the bank added to Aresium, or decided against), at most 12 months. The account server deletes the
   record automatically after 12 months. The email is deleted by hand. The nightly backup keeps copies as for all
   account data (Backups below).
