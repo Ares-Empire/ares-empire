@@ -127,7 +127,7 @@ function call(job) {
 function alert(app, job) {
   const mail = require(`${__hooks}/lib/mail.js`);
   try {
-    return mail.sendToSuperusers(app, mail.deletionStuck({
+    return mail.sendOwner(app, mail.deletionStuck({
       account: job.getString("account"),
       service: SERVICES[job.getString("service")].name,
       since: job.getDateTime("created").string(),
