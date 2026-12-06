@@ -889,6 +889,13 @@ try:
           german['Subject'] == '[Website] Kontakt'
           and '| –' in german.get_body(('plain',)).get_content().splitlines())
     before = len(mails())
+    odd = 'visitor\u2028--@example.com'
+    status, _ = call('POST', CONTACT, contact(email=odd))
+    odd_mail = new_mails(before, 1)[0] if status == 200 else None
+    odd_text = odd_mail.get_body(('plain',)).get_content() if odd_mail else ''
+    check('an address with a line separator is refused or shown on one line', status == 400 or (
+          status == 200 and '\u2028' not in odd_text and 'Email:    visitor --@example.com' in odd_text))
+    before = len(mails())
     status, _ = call('POST', CONTACT, contact(message='Can I import two banks?\n\n— Aresium 1.0 (12) · iOS 27.0 · iPhone · Question'))
     app_mail = mails(at_least=before + 1)[-1]
     app_text = app_mail.get_body(('plain',)).get_content()

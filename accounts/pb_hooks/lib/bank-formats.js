@@ -155,7 +155,7 @@ function shellWord(text) {
 // controls and the Unicode line and paragraph separators raw; escaped, no header cell can start a line of its own.
 function layoutJSON(layout) {
   return JSON.stringify(JSON.parse(layout), null, 2)
-    .replace(/[\u007f-\u009f  ]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+    .replace(/[\u007f-\u009f\u2028\u2029]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
 }
 
 /** The email about a new format record: {subject, text}, sent to the owner with mail.sendSupport(). */
