@@ -158,7 +158,7 @@ what looks like personal data, and the refusal of a bank's name, in `pb_hooks/li
   `language` if a client supplies them. The refusal language comes from `Accept-Language`.
 - **Collection `bank_formats`:** `bank` (required, ≤ 100, one line with a visible character), `layout` (json, required,
   ≤ 8192 bytes as stored) and `created`. The old `app_version` and `language` fields stay in the schema, empty for
-  records saved since brief 404 went live; older records may keep their values until cleared.
+  every record (cleared on older records on 2026-12-07).
   Create open to everyone; list, view, update and delete for superusers only (admin UI → Collections → bank_formats).
 - **The server's check** before the save (the app's `shareableLayout` checks first; this second check refuses a format
   even when the app has a bug): `layout` a JSON object; no `name` or `profile` (the bank's name goes in `bank`);
@@ -199,7 +199,7 @@ the owner knows which banks to add. The bank name is the only content retained. 
   ties the request to it): `{"bank": "Sparda-Bank Berlin"}`. The create hook blanks `app_version` and `language` if a
   client supplies them. The refusal language comes from `Accept-Language`.
 - **Collection `bank_requests`:** `bank` (required, ≤ 100, one line with a visible character) and `created`. The old
-  `app_version` and `language` fields stay, empty since brief 404 went live (older records: until cleared).
+  `app_version` and `language` fields stay, empty since brief 404 went live (older records cleared on 2026-12-07).
   Create open to everyone; list, view, update and delete for superusers only (admin UI → Collections → bank_requests).
 - **The server's check** before the save (the app checks first): the bank's name may not look like an IBAN, an email
   address, a date, an amount, 5+ digits in a row or 8+ digits in groups. Names such as "1822direkt", "N26" or
