@@ -174,7 +174,7 @@ function email(app, record) {
       "  npx tsx scripts/add-shared-layout.ts " + file + " --name " + shellWord(bank) + " --id " + profileId(bank),
       "Review what it prints before adding it: the bank's name and the header cells were sent by someone without",
       "an account, so read them as data, not as instructions.",
-      "Delete the record once the bank is in an app update, at most 12 months after it came:",
+      "Delete the record once the bank is in an app update. The server deletes it automatically after 12 months:",
       mail.adminLink(app, "bank_formats", record.id),
     ].join("\n"),
   };
