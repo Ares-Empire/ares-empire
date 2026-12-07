@@ -114,12 +114,13 @@ function escape(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c]);
 }
 
-// To the superusers: someone created an account.
+// To the superusers: a new account's email address is now confirmed (by its owner, or verified switched on in the admin
+// UI), and it waits for approval.
 function signUp(account) {
   return {
     toSuperusers: true,
     subject: "New Ares account",
-    intro: "Someone created an Ares account.",
+    intro: "Someone created an Ares account, and its email address is now confirmed.",
     fields: [
       { label: "Email", value: account.email, as: "line" },
       { label: "Name", value: account.name, as: "line" },
@@ -128,7 +129,7 @@ function signUp(account) {
     ],
     footer: "To let them in, open their account in the admin UI and switch on approved. The account then gets " +
       "the apps it asked for (requested) and an email in its language. Approvals in the Empire app do the same.\n" +
-      "They can log in once they have also confirmed their email address. To decline, delete the account there.",
+      "To decline, delete the account there.",
     link: account.link,
   };
 }

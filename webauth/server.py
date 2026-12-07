@@ -643,34 +643,45 @@ def login(email: str, password: str, client_ip: str) -> tuple[str | None, str, i
     return None, "Login is unavailable right now. Try again in a minute.", 503
 
 
-def signup(email: str, password: str, confirm: str, client_ip: str) -> str:
-    """Creates the account and sends the confirmation email. Returns "" or an error message."""
+def signup(email: str, password: str, confirm: str, client_ip: str) -> tuple[str, bool]:
+    """Creates the account and asks for its confirmation email. Returns ("", whether the email was asked for) once the
+    account exists, or (an error message, False)."""
     if password != confirm:
-        return "The passwords don't match."
+        return "The passwords don't match.", False
     if len(password) < 8:
-        return "The password needs at least 8 characters."
+        return "The password needs at least 8 characters.", False
     # The website asks for the hub; it is in English (docs/LANGUAGES.md → Websites).
     status, data = pb_call("/api/collections/users/records",
                            {"email": email, "password": password, "passwordConfirm": confirm,
                             "requested": [SERVICE], "language": "en"},
                            client_ip=client_ip)
     if status == 200:
-        pb_call("/api/collections/users/request-verification", {"email": email}, client_ip=client_ip)
-        return ""
+        # Not asked for: over the hourly limit of confirmation emails (migration 1794100000_signup_limits.js) or the
+        # server unreachable. The done page then says so; a password reset's email confirms the address too.
+        sent, _ = pb_call("/api/collections/users/request-verification", {"email": email}, client_ip=client_ip)
+        return "", 200 <= sent < 300
     fields = data.get("data") or {}
     if (fields.get("email") or {}).get("code") == "validation_not_unique":
-        return "An account with this email already exists. Log in or reset your password."
+        return "An account with this email already exists. Log in or reset your password.", False
     for field, label in (("email", "Email"), ("password", "Password"), ("passwordConfirm", "Password")):
         if (fields.get(field) or {}).get("message"):
-            return f"{label}: {fields[field]['message']}"
+            return f"{label}: {fields[field]['message']}", False
+    if status == 429:  # at most 5 sign-ups per hour from one address (migration 1794100000_signup_limits.js)
+        return "Too many sign-ups from this network. Try again in an hour.", False
+    return "Sign-up is unavailable right now. Try again in a minute.", False
+
+
+def request_reset(email: str, client_ip: str) -> tuple[str, HTTPStatus]:
+    """Asks for the reset email. Returns ("", OK) or (an error message, the page's status). Errors only for this
+    network being over the hourly limit (migration 1794100000_signup_limits.js) or the accounts server down, which
+    don't depend on the account; otherwise the same answer whether or not the account exists, so the page can't be
+    used to probe emails."""
+    status, _ = pb_call("/api/collections/users/request-password-reset", {"email": email}, client_ip=client_ip)
     if status == 429:
-        return "Too many attempts. Wait a minute and try again."
-    return "Sign-up is unavailable right now. Try again in a minute."
-
-
-def request_reset(email: str, client_ip: str) -> None:
-    # Same answer whether or not the account exists, so the page can't be used to probe emails.
-    pb_call("/api/collections/users/request-password-reset", {"email": email}, client_ip=client_ip)
+        return "Too many reset requests from this network. Try again in an hour.", HTTPStatus.TOO_MANY_REQUESTS
+    if status == 0 or status >= 500:
+        return "Password reset is unavailable right now. Try again in a minute.", HTTPStatus.SERVICE_UNAVAILABLE
+    return "", HTTPStatus.OK
 
 
 # ── Pages ────────────────────────────────────────────────────────────────────
@@ -726,15 +737,25 @@ def signup_page(error: str = "", email: str = "") -> bytes:
     <p class="alt">Already have an account? <a href="/login/email">Log in</a></p>""")
 
 
-def signup_done_page(email: str) -> bytes:
+def signup_done_page(email: str, sent: bool = True) -> bytes:
+    # A password reset's email confirms the address too (PocketBase), so "Forgot password?" is the way to a new link.
+    if not sent:
+        return page(f"""<p class="sub">Account created</p>
+    <p class="note">Your account for <b>{esc(email)}</b> was created, but the confirmation email could not be sent
+    right now. Use <a href="/forgot">Forgot password?</a> instead: its email confirms your address too. If that is
+    busy as well, try again in an hour.</p>
+    <p class="alt"><a href="/login">Back</a></p>""")
     return page(f"""<p class="sub">Almost there</p>
     <p class="note">We sent a confirmation link to <b>{esc(email)}</b>. Click it, then your account
     waits for approval. You get an email as soon as it's approved.</p>
+    <p class="note">No email after a few minutes? <a href="/forgot">Forgot password?</a> sends one that confirms
+    your address too.</p>
     <p class="alt"><a href="/login">Back</a></p>""")
 
 
-def forgot_page() -> bytes:
-    return page("""<p class="sub">Reset your password</p>
+def forgot_page(error: str = "") -> bytes:
+    return page(f"""<p class="sub">Reset your password</p>
+    {err(error)}
     <form method="POST" action="/forgot">
       <input type="email" name="email" placeholder="Email" aria-label="Email" autocomplete="username" required autofocus />
       <button type="submit">Send reset link</button>
@@ -980,13 +1001,14 @@ class Handler(LimitedRequestHandler, SimpleHTTPRequestHandler):
                 return self._redirect("/", cookie=session_cookie(token))
             return self._send_html(login_page(error, email), status=status)
         if path == "/signup":
-            error = signup(email, form.get("password", ""), form.get("confirm", ""), ip)
+            error, sent = signup(email, form.get("password", ""), form.get("confirm", ""), ip)
             if error:
                 return self._send_html(signup_page(error, email), status=HTTPStatus.BAD_REQUEST)
-            return self._send_html(signup_done_page(email))
+            return self._send_html(signup_done_page(email, sent))
         if path == "/forgot":
-            if email:
-                request_reset(email, ip)
+            error, status = request_reset(email, ip) if email else ("", HTTPStatus.OK)
+            if error:
+                return self._send_html(forgot_page(error), status=status)
             return self._send_html(forgot_done_page())
         self.send_error(HTTPStatus.NOT_FOUND)
 
