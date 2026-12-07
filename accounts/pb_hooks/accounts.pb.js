@@ -27,10 +27,12 @@ onRecordAfterUpdateSuccess((e) => {
   const record = e.record;
   if (record.original().getBool("verified") || !record.getBool("verified") || record.getBool("approved")) return;
 
-  const accounts = require(`${__hooks}/lib/accounts.js`);
-  const mail = require(`${__hooks}/lib/mail.js`);
-  const requested = accounts.values(record, "requested");
+  // The save is committed already, so an error here must not turn the request into a failure: it is logged, and the
+  // account still waits in the hub's approvals.
   try {
+    const accounts = require(`${__hooks}/lib/accounts.js`);
+    const mail = require(`${__hooks}/lib/mail.js`);
+    const requested = accounts.values(record, "requested");
     mail.sendOwner(e.app, mail.signUp({
       email: record.email(),
       name: record.getString("name"),
