@@ -43,6 +43,29 @@ onRecordCreate((e) => {
   if (fail && e.record.getString("service") === "push") throw new Error("Injected job save failure");
   e.next();
 }, "deletions");
+// After an account is deleted or updated, the after-save hooks must get a usable app, not the save's finished
+// transaction (deletions.pb.js gives it back). Each writes "ok" or the query's error for the checks to read; every
+// handler runs in its own scope, so each says its file itself.
+onRecordAfterDeleteSuccess((e) => {
+  let result = "ok";
+  try {
+    e.app.countRecords("users");
+  } catch (err) {
+    result = String(err);
+  }
+  $os.writeFile($os.getenv("TEST_AFTER_SAVE_DIR") + "/after-delete", result, 420);
+  e.next();
+}, "users");
+onRecordAfterUpdateSuccess((e) => {
+  let result = "ok";
+  try {
+    e.app.countRecords("users");
+  } catch (err) {
+    result = String(err);
+  }
+  $os.writeFile($os.getenv("TEST_AFTER_SAVE_DIR") + "/after-update", result, 420);
+  e.next();
+}, "users");
 // A synchronous entry point for repeated runner checks; the real cron endpoint is exercised separately.
 routerAdd("POST", "/api/test/run-account-jobs", (e) => {
   require(`${__hooks}/lib/deletions.js`).run(e.app);
@@ -193,6 +216,7 @@ if ! "$POCKETBASE" superuser create bootstrap@example.com "$RULES_PASSWORD" \
 fi
 export ARESTEMIS_INTERNAL_URL="http://127.0.0.1:$FAKE_PORT/arestemis" PUSH_INTERNAL_URL="http://127.0.0.1:$FAKE_PORT/push"
 export TEST_JOB_FAILURE_FILE="$RULES_TMP/fail-job-save" TEST_SUPPORT_CLOCK="$RULES_TMP/support-clock"
+export TEST_AFTER_SAVE_DIR="$RULES_TMP"
 export POCKETBASE RULES_ROOT RULES_PORT RULES_PASSWORD RULES_TMP SINK_PORT
 python3 - <<'PY'
 from concurrent.futures import ThreadPoolExecutor
@@ -525,6 +549,14 @@ def run_deletions(until, advance=True, real_cron=False):
     return False
 
 
+def after_save(kind, action):
+    """Runs action() and returns what the test hook's query after that users save answered ("ok" or the error)."""
+    result = Path(os.environ['TEST_AFTER_SAVE_DIR'], 'after-' + kind)
+    result.unlink(missing_ok=True)
+    action()
+    return result.read_text() if result.exists() else 'no after-' + kind + ' hook ran'
+
+
 def gone(email):
     """A made-up approved account that deletes itself; returns its id."""
     record = create(email, approved=True, verified=True, services=['arestemis'])
@@ -616,9 +648,12 @@ try:
               {k: v for k, v in before.items() if k != 'updated'})
     check('admin cannot set own admin', refused('PATCH', admin['id'], {'admin': False}, admin_token))
     check('admin cannot approve own account', refused('PATCH', admin['id'], {'approved': True}, admin_token))
-    status, _ = call('DELETE', '/api/collections/users/records/' + declined['id'], token=admin_token)
-    check('admin can delete unapproved account', status == 204 and
+    deleted = {}
+    queried = after_save('delete', lambda: deleted.update(status=call(
+        'DELETE', '/api/collections/users/records/' + declined['id'], token=admin_token)[0]))
+    check('admin can delete unapproved account', deleted['status'] == 204 and
           call('GET', '/api/collections/users/records/' + declined['id'], token=supertoken)[0] == 404)
+    check('the hooks after an account is deleted get a usable app, not the finished transaction', queried == 'ok')
     check('admin cannot delete approved account', refused('DELETE', pending['id'], None, admin_token)
           and user(pending['id'])['approved'] is True)
     check('admin cannot delete own approved account', refused('DELETE', admin['id'], None, admin_token))
@@ -669,8 +704,10 @@ try:
     mark = len(mails())
     check('confirming again mails nobody', call('POST', '/api/collections/users/confirm-verification',
                                                 {'token': token})[0] == 204 and quiet(mark))
-    must('PATCH', '/api/collections/users/records/' + confirming['id'], {'name': 'Renamed by hand'}, supertoken)
+    queried = after_save('update', lambda: must('PATCH', '/api/collections/users/records/' + confirming['id'],
+                                                {'name': 'Renamed by hand'}, supertoken))
     check('a later change to a confirmed account mails nobody', quiet(mark))
+    check('the hooks after an account is saved get a usable app, not the finished transaction', queried == 'ok')
     # A password reset from the inbox confirms the address too (PocketBase), and so does the admin UI.
     status, resetting = sign_up('reset-first@example.com', requested=['aresium'], language='en')
     mark = len(mails())
@@ -726,14 +763,22 @@ try:
     check('a sign-up on the website is not pushed either, nor mailed', status == 200 and no_push(push_mark) and
           quiet(mark))
 
-    # Sign-up limits (owner, 2026-12-07): 5 per hour per address for new accounts, confirmation emails and password
-    # resets; superusers are never limited. Addresses no account has, so nothing is mailed.
+    # Sign-up limits (owner, 2026-12-07): 5 per hour per address for new accounts, confirmation emails, password
+    # resets and email changes; superusers are never limited. Addresses no account has, so nothing is mailed, except
+    # the email changes, which mail the new address.
     rules = must('GET', '/api/settings', token=supertoken)['rateLimits']['rules']
-    check('sign-ups, confirmation emails and password resets are limited to 5 per hour', all(
+    check('sign-ups, confirmation emails, password resets and email changes are limited to 5 per hour', all(
         {'label': 'users:' + action, 'audience': '', 'duration': 3600, 'maxRequests': 5} in rules
-        for action in ('create', 'requestVerification', 'requestPasswordReset')))
+        for action in ('create', 'requestVerification', 'requestPasswordReset', 'requestEmailChange')))
     visitor, other = ['X-Forwarded-For: 198.51.100.17'], ['X-Forwarded-For: 198.51.100.18']
+    create('changing-email@example.com', approved=True, verified=True, services=['empire'])
+    changing_token = login('users', 'changing-email@example.com')
     must('PATCH', '/api/settings', {'rateLimits': {'enabled': True}}, supertoken)
+    mark = len(mails())
+    email_changes = [call('POST', '/api/collections/users/request-email-change',
+                          {'newEmail': f'changed-{n}@example.com'}, changing_token, headers=visitor)[0]
+                     for n in range(6)]
+    change_mails = new_mails(mark, 5)
     signups = [call('POST', '/api/collections/users/records', {
         'email': f'limited-{n}@example.com', 'password': password, 'passwordConfirm': password,
         'requested': ['empire'], 'language': 'en'}, headers=visitor)[0] for n in range(6)]
@@ -757,6 +802,9 @@ try:
           limited['request-verification'] == [204] * 5 + [429])
     check('the 6th password reset from one address within the hour is refused (429)',
           limited['request-password-reset'] == [204] * 5 + [429] and another_reset == 204)
+    # An approved account could otherwise make the server mail any address it types, 300 times in 10 seconds.
+    check('the 6th email change from one address within the hour is refused (429), and only 5 mails went out',
+          email_changes == [204] * 5 + [429] and len(change_mails) == 5 and quiet(mark + 5))
     mark = len(mails())
     push_mark = len(pushes())
 
@@ -1838,6 +1886,18 @@ def update_rule(names, admin_may_change):
     return ('(id = @request.auth.id && ' + OWN + ') || (@request.auth.admin = true && id != @request.auth.id && ' +
             ' && '.join('@request.body.' + name + ':isset = false' for name in untouchable) + ')')
 PY
+# email_change_limit down: its limit is gone, the sign-up limits and the others stay.
+migrate_down 'email change limit'
+python3 - <<'PY'
+import json, os, sqlite3, sys
+with sqlite3.connect(os.environ['RULES_TMP'] + '/data/data.db') as db:
+    settings = json.loads(db.execute("SELECT value FROM _params WHERE id = 'settings'").fetchone()[0])
+labels = [rule['label'] for rule in settings['rateLimits']['rules']]
+ok = ('users:requestEmailChange' not in labels
+      and {'users:create', 'users:requestVerification', 'users:requestPasswordReset', 'contact:create'} <= set(labels))
+print(('PASS' if ok else 'FAIL') + ' migration down removes the email change limit and keeps the others')
+sys.exit(0 if ok else 1)
+PY
 # signup_limits down: its three limits are gone, the other limits stay.
 migrate_down 'sign-up limits'
 python3 - <<'PY'
@@ -1900,6 +1960,7 @@ ok = record == ('Legacy Name With Several Line Breaks', '2032-03-01 08:00:00.000
 print(('PASS' if ok else 'FAIL') + ' the legacy contact accepts a handled date after migration')
 sys.exit(0 if ok else 1)
 PY
+migrate_down 'email change limit again'
 migrate_down 'sign-up limits again'
 migrate_down 'support sends again'
 # Simulate an existing installation with the old wording and a local addition to the body.
@@ -1953,6 +2014,7 @@ copy_updated = copy_updated and options['resetPasswordTemplate'] == expected_opt
 print(('PASS' if copy_updated else 'FAIL') + ' migration up refreshes the saved approval wording in both languages')
 sys.exit(0 if ok and copy_updated else 1)
 PY
+migrate_down 'email change limit after reapply'
 migrate_down 'sign-up limits after reapply'
 migrate_down 'support sends after reapply'
 migrate_down 'verification approval copy again'

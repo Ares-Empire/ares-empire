@@ -4,12 +4,20 @@
 // scope, so every handler loads it itself.
 
 // The account change and its jobs commit together; only the cron calls other services.
+// Both handlers give the event its own app back once the transaction is finished, committed or not: the hooks after
+// the save get the event's app (the owner mail on confirmation in accounts.pb.js), and PocketBase refuses every query
+// on a finished transaction.
 onRecordDelete((e) => {
-  e.app.runInTransaction((txApp) => {
-    e.app = txApp;
-    e.next();
-    require(`${__hooks}/lib/deletions.js`).plan(txApp, e.record.id);
-  });
+  const app = e.app;
+  try {
+    e.app.runInTransaction((txApp) => {
+      e.app = txApp;
+      e.next();
+      require(`${__hooks}/lib/deletions.js`).plan(txApp, e.record.id);
+    });
+  } finally {
+    e.app = app;
+  }
 }, "users");
 
 onRecordUpdate((e) => {
@@ -17,18 +25,19 @@ onRecordUpdate((e) => {
   const before = e.record.original();
   e.record.ignoreUnchangedFields(true);
   const app = e.app;
-  e.app.runInTransaction((txApp) => {
-    e.app = txApp;
-    const current = txApp.findRecordById("users", e.record.id);
-    jobs.mergeAccess(before, current, e.record);
-    const changed = jobs.accessChanged(current, e.record);
-    e.record.set("access_generation", current.getInt("access_generation") + (changed ? 1 : 0));
-    e.next();
-    if (changed) jobs.planAccess(txApp, current, e.record);
-  });
-  // The transaction is committed now. The after-save hooks get the event's app (the sign-up email to the owner in
-  // accounts.pb.js), so give it back: PocketBase refuses every query on a finished transaction.
-  e.app = app;
+  try {
+    e.app.runInTransaction((txApp) => {
+      e.app = txApp;
+      const current = txApp.findRecordById("users", e.record.id);
+      jobs.mergeAccess(before, current, e.record);
+      const changed = jobs.accessChanged(current, e.record);
+      e.record.set("access_generation", current.getInt("access_generation") + (changed ? 1 : 0));
+      e.next();
+      if (changed) jobs.planAccess(txApp, current, e.record);
+    });
+  } finally {
+    e.app = app;
+  }
 }, "users");
 
 // Every 5 minutes: call the services of the open jobs. Run by hand: admin UI → Settings → Crons → empire-deletions.
