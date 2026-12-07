@@ -178,6 +178,11 @@
   "addable": [],
   "chronicle": [
     {
+      "at": "2026-12-07",
+      "project": "aresium",
+      "text": "Aresium 1.0 build 33 is on TestFlight, the first upload signed without Xcode's own login, so an upload no longer waits for an unlocked Mac. It brings what was asked for after trying 1.0 on the iPhone: imports named by their day, a sideways swipe between Expenses and Income on Overview and a month's page, and a tidier Numbers screen (a smaller € sign, the cards closer to the number). And the account server no longer writes anyone's IP address into its logs."
+    },
+    {
       "at": "2026-12-06",
       "project": "aresium",
       "text": "Before the App Store, everything Aresium sends was checked for what it gives away. Contact & support without a login now asks for a name and shows the exact line that goes with the message (app, version, iOS, language). A bank's layout is shared only when its first line really is a header, so no payment's text can go with it; the server refuses any other and no longer keeps the app's version or language with it. Both changes come with the next build. In App Store Connect, Aresium is set to free in 174 countries, released by hand after Apple's review."
