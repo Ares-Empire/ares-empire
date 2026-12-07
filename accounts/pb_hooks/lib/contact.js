@@ -5,18 +5,24 @@
 //   (/contact, /kontakt), and since 2026-11-01 on the hub the Ares Empire's (www.ares-empire.de/contact, /kontakt; app
 //   `empire`, also the Empire's general contact) and Arestemis's (/arestemis/contact, /arestemis/kontakt). The hub's
 //   older general form sent no app or kind; a message without them is still taken ("[Website] Contact");
-// - an iPhone app's Contact & support without a login (Aresium): builds out today end the message with a footer,
-//   "— Aresium 1.0 (12) · iOS 27.0 · iPhone · Problem" (empire-ios Shared/Support/SupportMessage.swift), read here
-//   as if it were `app`, `app_version`, `system` and `kind`; a later build can send those as fields instead.
+// - an iPhone app's Contact & support without a login (Aresium, Arestia): builds out today end the message with a
+//   footer, "— Aresium 1.0 (12) · iOS 27.0 · iPhone · Problem" (empire-ios Shared/Support/SupportMessage.swift), read
+//   here as if it were `app`, `app_version`, `system` and `kind`; a later build can send those as fields instead.
 // Not a hook itself: only files ending in .pb.js are loaded as hooks.
 
 // The apps' names and the kinds as the owner's emails say them (the same words as feedback.pb.js, plus asking for the app).
+// Arestia (the flat) has no account and no web form, so the `app` field can't hold it (its migration's values): only its
+// footer names it.
 const APPS = {
   empire: "Ares Empire", aresium: "Aresium", arestemis: "Arestemis", aresus: "Aresus", arestoteles: "Arestoteles",
+  arestia: "Arestia",
 };
 const KINDS = { access: "Get the app", question: "Question", problem: "Problem", idea: "Idea", other: "Other" };
 // The footer names the kind in English (SupportKind.englishName in empire-ios).
 const FOOTER_KINDS = { Problem: "problem", Idea: "idea", Question: "question", Other: "other" };
+// The footer starts with the app's name as APPS says it (EmpireAppIdentity.name in empire-ios).
+const FOOTER = new RegExp("\\n— (" + Object.values(APPS).map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  .join("|") + ") ([^\\n]*)$");
 
 // PocketBase's own answer for a missing field, so every client reads it as it reads the field checks.
 function missing(field) {
@@ -42,16 +48,16 @@ function validate(e) {
 }
 
 /**
- * The footer an iPhone app's message ends with, read into its parts, or null: {text (the message without it), app,
- * version, system, kind}. Only Aresium sends one.
+ * The footer an iPhone app's message ends with, read into its parts, or null: {text (the message without it), app
+ * (its key in APPS), version, system, kind}.
  */
 function footer(message) {
-  const found = /\n— (Aresium) ([^\n]*)$/.exec(message);
+  const found = FOOTER.exec(message);
   if (!found) return null;
   const parts = found[2].split(" · ");
   return {
     text: message.slice(0, found.index).trim(),
-    app: found[1].toLowerCase(),
+    app: Object.keys(APPS).find((key) => APPS[key] === found[1]),
     version: parts[0],
     system: parts.slice(1, -1).join(" · "),
     kind: Object.hasOwn(FOOTER_KINDS, parts[parts.length - 1]) ? FOOTER_KINDS[parts[parts.length - 1]] : "",
