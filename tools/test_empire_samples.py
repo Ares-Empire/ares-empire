@@ -109,7 +109,7 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(demo["me"]["admin"], False)
         self.assertEqual([p["slug"] for p in demo["projects"]], ["aresium", "arestemis", "arestoteles", "aresus", "aresync"])
         self.assertEqual([p["install"] for p in demo["projects"]],
-                         ["https://aresium.de/contact?topic=access",
+                         ["https://aresium.de/app",
                           "https://www.ares-empire.de/arestemis/contact?topic=access",
                           "https://www.ares-empire.de/contact", None, None])
         self.assertEqual([p["url"] for p in demo["projects"]][1:3],
