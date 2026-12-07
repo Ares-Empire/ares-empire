@@ -539,7 +539,7 @@ DEMO_WORDS_FILE = "demo-empire.js"          # window.EMPIRE on the demo page, in
 DEMO_TOKEN = "sample-demo-token"
 DEMO_REQUEST = "https://www.ares-empire.de/contact"   # the Empire's contact page: an app without a form of its own
 EMPIRE_REQUEST = DEMO_REQUEST + "?topic=access"       # the Ares Empire app (the demo's band, web/app/empire-api.js)
-ARESIUM_REQUEST = "https://aresium.de/contact?topic=access"   # Aresium's own form (aresium src/web/links.ts, GET_APP)
+ARESIUM_REQUEST = "https://aresium.de/app"   # request form until the App Store release, the store after (aresium src/web/links.ts, GET_APP)
 ARESTEMIS_REQUEST = "https://www.ares-empire.de/arestemis/contact?topic=access"   # its own page (webauth/contact.py)
 ARESTEMIS_DEMO = "https://arestemis.de/"   # the Arestemis server's public demo (brief 144), on its own domain
 ACCOUNTS[DEMO_TOKEN] = {"id": "sampledemo00001", "name": "Guest", "admin": False, "approved": True, "verified": True,
