@@ -179,6 +179,11 @@
   "chronicle": [
     {
       "at": "2026-12-07",
+      "project": "empire",
+      "text": "New Ares accounts are harder to misuse: one network can create at most 5 accounts an hour and ask for at most 5 confirmation and 5 password-reset emails, so nobody can make the Empire mail strangers' addresses in bulk. The owner now hears of a new account only once it has confirmed its email address, and the hub's sign-up and password pages say when a limit stopped the email."
+    },
+    {
+      "at": "2026-12-07",
       "project": "aresium",
       "text": "Aresium 1.0 is with Apple for review, the first Empire app sent to the App Store. Its privacy label lists one thing: a bank's file format, shared only if the person chooses to, and not linked to anyone. When Apple approves it, it goes live only once it is released by hand."
     },
