@@ -662,7 +662,7 @@ try:
     new = owner_sign_up_mails(mark)
     check('confirming the email address mails the owner the new account, with the apps it asked for and its '
           'language', status == 200 and confirmed == 204 and user(confirming['id'])['verified'] is True and
-          len(new) == 1 and 'confirmed its email address' in html(new[0])
+          len(new) == 1 and 'its email address is now confirmed' in html(new[0])
           and 'Asks for: Arestemis' in html(new[0]) and 'Email: confirming@example.com' in html(new[0])
           and 'Language: German' in html(new[0]) and 'recordId=' + confirming['id'] in html(new[0]))
     check('a confirmed sign-up is emailed only (owner, 2026-10-26)', no_push(push_mark))

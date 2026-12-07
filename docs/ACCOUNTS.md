@@ -282,7 +282,9 @@ error says both.
   and 5 password resets (`users:requestPasswordReset`) per hour. Before, only PocketBase's general `*:create` (20 per 5 s)
   applied, so anyone could make the server mail addresses they typed in. The address is the visitor's, as for the
   contact form; the hub's `/signup` and `/forgot` pass it on (`X-Forwarded-For`). Superusers are never limited. The
-  answer over a limit is `429` ("Too Many Requests."); the hub's sign-up page then says to try again in an hour.
+  answer over a limit is `429` ("Too Many Requests."); the hub's sign-up page then says to try again in an hour. When
+  the account was created but its confirmation email could not be asked for, the page says so and points to "Forgot
+  password?", whose email confirms the address too.
 - **`POST /api/empire/leave`** `{service}` (custom route in `pb_hooks/accounts.pb.js`): needs a users login (a
   superuser token answers 403, none 401); removes the service from the account's `services` and `requested` and
   answers `200 {services, requested}`; an unknown or missing service is `400`. Leaving an app the account does not

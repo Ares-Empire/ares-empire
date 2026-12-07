@@ -717,6 +717,17 @@ class HubTests(OwnerTestCase):
         self.assertEqual(pb.call_count, 1)  # no confirmation email asked for
         self.assertEqual(pb.call_args.kwargs['client_ip'], '192.0.2.10')
 
+    def test_website_signup_says_when_the_confirmation_email_was_not_sent(self):
+        for answer in ((429, {'status': 429, 'message': 'Too Many Requests.'}), (0, {})):
+            with patch.object(server, 'pb_call', side_effect=[(200, {'id': 'signup000000001'}), answer]) as pb:
+                error = server.signup('new@example.com', 'Fictional-pass1', 'Fictional-pass1', '192.0.2.10')
+            self.assertIn('could not be sent', error)
+            self.assertIn('Forgot password?', error)
+            self.assertEqual(pb.call_args.args[0], '/api/collections/users/request-verification')
+            self.assertEqual(pb.call_args.kwargs['client_ip'], '192.0.2.10')
+        with patch.object(server, 'pb_call', side_effect=[(200, {'id': 'signup000000001'}), (204, {})]):
+            self.assertEqual(server.signup('new@example.com', 'Fictional-pass1', 'Fictional-pass1', '192.0.2.10'), '')
+
     def test_approval_action_validation(self):
         for body in ({'approve': False}, {'approve': 1}, {'decline': 1}, {},
                      {'approve': True, 'decline': True}, {'admin': True}):

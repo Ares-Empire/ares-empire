@@ -114,12 +114,13 @@ function escape(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c]);
 }
 
-// To the superusers: a new account confirmed its email address and waits for approval.
+// To the superusers: a new account's email address is now confirmed (by its owner, or verified switched on in the admin
+// UI), and it waits for approval.
 function signUp(account) {
   return {
     toSuperusers: true,
     subject: "New Ares account",
-    intro: "Someone created an Ares account and confirmed its email address.",
+    intro: "Someone created an Ares account, and its email address is now confirmed.",
     fields: [
       { label: "Email", value: account.email, as: "line" },
       { label: "Name", value: account.name, as: "line" },
