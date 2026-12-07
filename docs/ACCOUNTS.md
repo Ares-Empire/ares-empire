@@ -280,7 +280,12 @@ error says both.
 - **Sign-up limits** (owner, 2026-12-07; migration `1794100000_signup_limits.js`): one address may create at most 5
   accounts per hour (rule `users:create`, 3600 s), and ask for at most 5 confirmation emails (`users:requestVerification`)
   and 5 password resets (`users:requestPasswordReset`) per hour. Before, only PocketBase's general `*:create` (20 per 5 s)
-  applied, so anyone could make the server mail addresses they typed in. The address is the visitor's, as for the
+  applied, so anyone could make the server mail addresses they typed in. Migration `1794200000_mail_limits.js` (PR10's
+  full review) limits the last two such routes the same way, 5 per hour per address: email changes
+  (`users:requestEmailChange`; only a logged-in account can ask, but each one mails whatever new email address it
+  types, and before only the general `/api/` limit of 300 per 10 s applied) and an administrator's password reset
+  (`_superusers:requestPasswordReset`; it needs no login and mails an existing administrator address, which PocketBase
+  alone allowed every 2 minutes). The address counted is the visitor's network address, as for the
   contact form; the hub's `/signup` and `/forgot` pass it on (`X-Forwarded-For`). Superusers are never limited. The
   answer over a limit is `429` ("Too Many Requests."); the hub's sign-up page then says to try again in an hour. When
   the account was created but its confirmation email could not be asked for, the page says so and points to "Forgot
