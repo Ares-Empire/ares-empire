@@ -324,16 +324,23 @@ class HubTests(OwnerTestCase):
                     self.assertEqual(status, expected_status)
                     self.assertIn(phrase, body)
                     self.assertIn(NOINDEX, body.split(b'</head>', 1)[0])
-        # Over the hourly limits (migration 1794100000_signup_limits.js): the pages say so.
-        with patch.object(server, 'pb_call', side_effect=[(200, {}), (429, {}), (429, {})]):
-            status, body, _ = send('/signup', method='POST', raw=form + b'&confirm=fixture-password')
+        # Over the hourly limits (migration 1794100000_signup_limits.js), or the server down: the pages say so.
+        odd = b'email=a%3Cb%3E%40example.com&password=fixture-password&confirm=fixture-password'
+        with patch.object(server, 'pb_call', side_effect=[(200, {}), (429, {}), (429, {}), (0, {})]) as pb:
+            status, body, _ = send('/signup', method='POST', raw=odd)
             self.assertEqual(status, 200)
             self.assertIn(b'Account created', body)
             self.assertIn(b'could not be sent', body)
-            status, body, _ = send('/forgot', method='POST', raw=form)
-            self.assertEqual(status, 429)
-            self.assertIn(b'Too many reset requests from this network', body)
+            self.assertIn(b'<b>a&lt;b&gt;@example.com</b>', body)
             self.assertIn(NOINDEX, body.split(b'</head>', 1)[0])
+            self.assertEqual(pb.call_args.args[0], '/api/collections/users/request-verification')
+            for expected_status, phrase in ((429, b'Too many reset requests from this network'),
+                                            (503, b'Password reset is unavailable right now')):
+                status, body, _ = send('/forgot', method='POST', raw=form)
+                self.assertEqual(status, expected_status)
+                self.assertIn(phrase, body)
+                self.assertIn(NOINDEX, body.split(b'</head>', 1)[0])
+                self.assertEqual(pb.call_args.args[0], '/api/collections/users/request-password-reset')
 
     def test_account_page_without_the_template_stays_out_of_search_results(self):
         with tempfile.TemporaryDirectory() as root, patch.object(server, 'WEB_ROOT', root):
@@ -746,13 +753,19 @@ class HubTests(OwnerTestCase):
         for text in (sent, unsent):
             self.assertIn('<a href="/forgot">Forgot password?</a>', text)
 
-    def test_password_reset_over_the_hourly_limit_says_so(self):
-        for answer, expected in (((429, {'status': 429}), False), ((204, {}), True), ((0, {}), True)):
+    def test_password_reset_says_when_no_email_was_asked_for(self):
+        # The same answer for an existing and an unknown account (204 both, or PocketBase's 400 for a bad address);
+        # only the network's limit and an outage, which don't depend on the account, are told.
+        for answer, expected in (((204, {}), ('', 200)), ((400, {}), ('', 200)),
+                                 ((429, {'status': 429}), ('Too many reset requests from this network. '
+                                                           'Try again in an hour.', 429)),
+                                 ((0, {}), ('Password reset is unavailable right now. Try again in a minute.', 503)),
+                                 ((502, {}), ('Password reset is unavailable right now. Try again in a minute.', 503))):
             with patch.object(server, 'pb_call', return_value=answer) as pb:
-                self.assertIs(server.request_reset('someone@example.com', '192.0.2.10'), expected)
+                self.assertEqual(server.request_reset('someone@example.com', '192.0.2.10'), expected)
+            self.assertEqual(pb.call_args.args, ('/api/collections/users/request-password-reset',
+                                                 {'email': 'someone@example.com'}))
             self.assertEqual(pb.call_args.kwargs['client_ip'], '192.0.2.10')
-        self.assertIn('Too many reset requests', server.forgot_page('Too many reset requests from this network. '
-                                                                    'Try again in an hour.').decode())
 
     def test_approval_action_validation(self):
         for body in ({'approve': False}, {'approve': 1}, {'decline': 1}, {},

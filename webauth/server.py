@@ -671,12 +671,17 @@ def signup(email: str, password: str, confirm: str, client_ip: str) -> tuple[str
     return "Sign-up is unavailable right now. Try again in a minute.", False
 
 
-def request_reset(email: str, client_ip: str) -> bool:
-    """Asks for the reset email. False only when this network is over the hourly limit (migration
-    1794100000_signup_limits.js), which doesn't depend on the account; otherwise the same answer whether or not the
-    account exists, so the page can't be used to probe emails."""
+def request_reset(email: str, client_ip: str) -> tuple[str, HTTPStatus]:
+    """Asks for the reset email. Returns ("", OK) or (an error message, the page's status). Errors only for this
+    network being over the hourly limit (migration 1794100000_signup_limits.js) or the accounts server down, which
+    don't depend on the account; otherwise the same answer whether or not the account exists, so the page can't be
+    used to probe emails."""
     status, _ = pb_call("/api/collections/users/request-password-reset", {"email": email}, client_ip=client_ip)
-    return status != 429
+    if status == 429:
+        return "Too many reset requests from this network. Try again in an hour.", HTTPStatus.TOO_MANY_REQUESTS
+    if status == 0 or status >= 500:
+        return "Password reset is unavailable right now. Try again in a minute.", HTTPStatus.SERVICE_UNAVAILABLE
+    return "", HTTPStatus.OK
 
 
 # ── Pages ────────────────────────────────────────────────────────────────────
@@ -737,7 +742,8 @@ def signup_done_page(email: str, sent: bool = True) -> bytes:
     if not sent:
         return page(f"""<p class="sub">Account created</p>
     <p class="note">Your account for <b>{esc(email)}</b> was created, but the confirmation email could not be sent
-    right now. In an hour, use <a href="/forgot">Forgot password?</a>: its email confirms your address too.</p>
+    right now. Use <a href="/forgot">Forgot password?</a> instead: its email confirms your address too. If that is
+    busy as well, try again in an hour.</p>
     <p class="alt"><a href="/login">Back</a></p>""")
     return page(f"""<p class="sub">Almost there</p>
     <p class="note">We sent a confirmation link to <b>{esc(email)}</b>. Click it, then your account
@@ -1000,9 +1006,9 @@ class Handler(LimitedRequestHandler, SimpleHTTPRequestHandler):
                 return self._send_html(signup_page(error, email), status=HTTPStatus.BAD_REQUEST)
             return self._send_html(signup_done_page(email, sent))
         if path == "/forgot":
-            if email and not request_reset(email, ip):
-                return self._send_html(forgot_page("Too many reset requests from this network. Try again in an hour."),
-                                       status=HTTPStatus.TOO_MANY_REQUESTS)
+            error, status = request_reset(email, ip) if email else ("", HTTPStatus.OK)
+            if error:
+                return self._send_html(forgot_page(error), status=status)
             return self._send_html(forgot_done_page())
         self.send_error(HTTPStatus.NOT_FOUND)
 
