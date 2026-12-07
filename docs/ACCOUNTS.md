@@ -277,6 +277,12 @@ error says both.
   on the website.
 - **A sign-up cannot choose its record id** (`@request.body.id:isset = false` in the create rule): the id is the key
   of an account's data in every service, so the id of a deleted account must never come back to a new one.
+- **Sign-up limits** (owner, 2026-12-07; migration `1794100000_signup_limits.js`): one address may create at most 5
+  accounts per hour (rule `users:create`, 3600 s), and ask for at most 5 confirmation emails (`users:requestVerification`)
+  and 5 password resets (`users:requestPasswordReset`) per hour. Before, only PocketBase's general `*:create` (20 per 5 s)
+  applied, so anyone could make the server mail addresses they typed in. The address is the visitor's, as for the
+  contact form; the hub's `/signup` and `/forgot` pass it on (`X-Forwarded-For`). Superusers are never limited. The
+  answer over a limit is `429` ("Too Many Requests."); the hub's sign-up page then says to try again in an hour.
 - **`POST /api/empire/leave`** `{service}` (custom route in `pb_hooks/accounts.pb.js`): needs a users login (a
   superuser token answers 403, none 401); removes the service from the account's `services` and `requested` and
   answers `200 {services, requested}`; an unknown or missing service is `400`. Leaving an app the account does not
@@ -295,12 +301,16 @@ error says both.
 
 | When | To | Language |
 |---|---|---|
-| Someone signs up (not a superuser in the admin UI) | The owner: every superuser not at example.com | English: email, name, the apps asked for, the language, a link to the account in the admin UI |
+| A new account confirms its email address and is not approved yet (since 2026-12-07; before, at the sign-up itself) | The owner: every superuser not at example.com | English: email, name, the apps asked for, the language, a link to the account in the admin UI |
 | An approved account asks for more apps | The owner | English: the new apps, what it has, everything it asked for, its language, the link |
 | Approved for the first time, or given more apps | the account | its `language`: which apps, how to log in (and the hub's address when `empire` is among them) |
 | Confirm the email address, reset the password (PocketBase's own) | the account | English and German in one message (migration `1793300200_emails_de_en.js`) |
 | A deletion job still fails a day after the deletion | The owner | English, once per job |
 | An access-change job still fails after a day | The owner | English, once per job |
+
+The new-account email goes out when PocketBase marks the address confirmed: the link in the confirmation email, a
+password reset from that inbox, or switching `verified` on in the admin UI. A sign-up that never confirms mails
+nobody; it still shows in the hub's approvals, with `verified` off.
 
 Account administration emails go to the superusers who can act in the admin UI. A failed email is logged
 (`approval request email failed`, `access request email failed`, `approved email failed`, or
@@ -428,9 +438,10 @@ apps `open` in the hub's catalog. The hooks above then mail and notify the owner
 ## Website flow
 
 - `/login` → *Log in* button + "New account? Sign up". `/login/email` → email + password.
-- `/signup` (hub only) creates the account asking for `empire`, in English, and sends the confirmation email. A
-  hook (`accounts/pb_hooks/accounts.pb.js`) emails the superusers an approval request with a direct link,
-  and emails the person once `approved` is switched on ([Accounts in every app](#accounts-in-every-app)).
+- `/signup` (hub only) creates the account asking for `empire`, in English, and sends the confirmation email. Once
+  the person confirms the address, a hook (`accounts/pb_hooks/accounts.pb.js`) emails the superusers an approval
+  request with a direct link, and it emails the person once `approved` is switched on
+  ([Accounts in every app](#accounts-in-every-app)).
 - `/forgot` (hub only) sends PocketBase's reset email; its links open PocketBase's own pages
   at auth.ares-empire.de/_/#/auth/….
 - Hub → province: `/sso?to=aresium` POSTs the visitor's token to `aresium.de/sso` (never in a URL).

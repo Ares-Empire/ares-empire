@@ -16,15 +16,19 @@ onRecordUpdate((e) => {
   e.next();
 }, "users");
 
-// Someone signed up (on the website or in an app) → ask the owner to approve, with the apps it asked for: an email to the
-// superusers only (owner, 2026-10-26).
-onRecordCreateRequest((e) => {
-  e.next(); // saves the record; throws on validation errors, so nothing below runs then
-  if (e.hasSuperuserAuth()) return; // created by hand in the admin UI
+// A new account confirmed its email address and waits for approval → ask the owner to approve it, with the apps it
+// asked for: an email to the superusers only (owner, 2026-10-26). Sent at the confirmation, not at the sign-up (owner,
+// 2026-12-07), so a sign-up that never confirms (a bot, someone else's address) mails nobody. Every way PocketBase
+// confirms an address counts: the link in the confirmation email, a password reset or email change from the account's
+// inbox, and switching verified on in the admin UI. An account already approved by then gets no such email.
+// This runs after the save is committed; `original()` is still the record as it was before this save.
+onRecordAfterUpdateSuccess((e) => {
+  e.next();
+  const record = e.record;
+  if (record.original().getBool("verified") || !record.getBool("verified") || record.getBool("approved")) return;
 
   const accounts = require(`${__hooks}/lib/accounts.js`);
   const mail = require(`${__hooks}/lib/mail.js`);
-  const record = e.record;
   const requested = accounts.values(record, "requested");
   try {
     mail.sendOwner(e.app, mail.signUp({

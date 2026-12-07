@@ -710,6 +710,13 @@ class HubTests(OwnerTestCase):
             'requested': ['empire'], 'language': 'en'}))
         self.assertEqual(pb.call_args_list[1].args[0], '/api/collections/users/request-verification')
 
+    def test_website_signup_over_the_hourly_limit_says_when_to_try_again(self):
+        with patch.object(server, 'pb_call', return_value=(429, {'status': 429, 'message': 'Too Many Requests.'})) as pb:
+            self.assertEqual(server.signup('new@example.com', 'Fictional-pass1', 'Fictional-pass1', '192.0.2.10'),
+                             'Too many sign-ups from this network. Try again in an hour.')
+        self.assertEqual(pb.call_count, 1)  # no confirmation email asked for
+        self.assertEqual(pb.call_args.kwargs['client_ip'], '192.0.2.10')
+
     def test_approval_action_validation(self):
         for body in ({'approve': False}, {'approve': 1}, {'decline': 1}, {},
                      {'approve': True, 'decline': True}, {'admin': True}):

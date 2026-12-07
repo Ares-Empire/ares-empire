@@ -16,6 +16,7 @@ onRecordUpdate((e) => {
   const jobs = require(`${__hooks}/lib/deletions.js`);
   const before = e.record.original();
   e.record.ignoreUnchangedFields(true);
+  const app = e.app;
   e.app.runInTransaction((txApp) => {
     e.app = txApp;
     const current = txApp.findRecordById("users", e.record.id);
@@ -25,6 +26,9 @@ onRecordUpdate((e) => {
     e.next();
     if (changed) jobs.planAccess(txApp, current, e.record);
   });
+  // The transaction is committed now. The after-save hooks get the event's app (the sign-up email to the owner in
+  // accounts.pb.js), so give it back: PocketBase refuses every query on a finished transaction.
+  e.app = app;
 }, "users");
 
 // Every 5 minutes: call the services of the open jobs. Run by hand: admin UI → Settings → Crons → empire-deletions.

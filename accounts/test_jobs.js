@@ -187,6 +187,7 @@ test("leaving an app saves the account's current lists, read in the same transac
     __hooks: path.join(__dirname, "pb_hooks"),
     require,
     onRecordCreate: ignore, onRecordUpdate: ignore, onRecordCreateRequest: ignore, onRecordUpdateRequest: ignore,
+    onRecordAfterUpdateSuccess: ignore,
     routerUse: ignore,
     routerAdd: (method, route, handler) => { routes[method + " " + route] = handler; },
     $apis: { requireAuth: () => null },
@@ -253,6 +254,7 @@ function mailFixture() {
       onRecordCreateRequest: (fn, collection) => { handlers["create:" + collection] = fn; },
       onRecordUpdateRequest: (fn, collection) => { handlers["update:" + collection] = fn; },
       onRecordAfterCreateSuccess: (fn, collection) => { handlers["after:" + collection] = fn; },
+      onRecordAfterUpdateSuccess: (fn, collection) => { handlers["afterUpdate:" + collection] = fn; },
       DynamicModel: class {}, arrayOf: () => [],
     }, { filename: file });
     modules.set(file, module.exports);
@@ -407,8 +409,10 @@ test("sign-up owner mail keeps the name and address inside the data section", ()
   const { messages, runHook } = mailFixture();
   const footer = "To let them in, open their account in the admin UI and switch on approved. The account then gets " +
     "the apps it asked for (requested) and an email in its language. Approvals in the Empire app do the same.";
-  runHook("accounts.pb.js", "create", "users", {
+  // Sent once the account confirms its email address (owner, 2026-12-07): verified switches on, approved is still off.
+  runHook("accounts.pb.js", "afterUpdate", "users", {
     name: hostile("name", footer), email: hostile("address", footer), requested: ["arestemis"], language: "de",
+    verified: true,
   });
   assertOwnerMail(messages, { subject: "New Ares account", footer, html: true, fields: {
     name: "Name:", address: "Email:",

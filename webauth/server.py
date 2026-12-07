@@ -663,8 +663,8 @@ def signup(email: str, password: str, confirm: str, client_ip: str) -> str:
     for field, label in (("email", "Email"), ("password", "Password"), ("passwordConfirm", "Password")):
         if (fields.get(field) or {}).get("message"):
             return f"{label}: {fields[field]['message']}"
-    if status == 429:
-        return "Too many attempts. Wait a minute and try again."
+    if status == 429:  # at most 5 sign-ups per hour from one address (migration 1794100000_signup_limits.js)
+        return "Too many sign-ups from this network. Try again in an hour."
     return "Sign-up is unavailable right now. Try again in a minute."
 
 
