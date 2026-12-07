@@ -324,6 +324,16 @@ class HubTests(OwnerTestCase):
                     self.assertEqual(status, expected_status)
                     self.assertIn(phrase, body)
                     self.assertIn(NOINDEX, body.split(b'</head>', 1)[0])
+        # Over the hourly limits (migration 1794100000_signup_limits.js): the pages say so.
+        with patch.object(server, 'pb_call', side_effect=[(200, {}), (429, {}), (429, {})]):
+            status, body, _ = send('/signup', method='POST', raw=form + b'&confirm=fixture-password')
+            self.assertEqual(status, 200)
+            self.assertIn(b'Account created', body)
+            self.assertIn(b'could not be sent', body)
+            status, body, _ = send('/forgot', method='POST', raw=form)
+            self.assertEqual(status, 429)
+            self.assertIn(b'Too many reset requests from this network', body)
+            self.assertIn(NOINDEX, body.split(b'</head>', 1)[0])
 
     def test_account_page_without_the_template_stays_out_of_search_results(self):
         with tempfile.TemporaryDirectory() as root, patch.object(server, 'WEB_ROOT', root):
@@ -704,7 +714,8 @@ class HubTests(OwnerTestCase):
 
     def test_website_signup_asks_for_the_hub_in_english(self):
         with patch.object(server, 'pb_call', return_value=(200, {'id': 'signup000000001'})) as pb:
-            self.assertEqual(server.signup('new@example.com', 'Fictional-pass1', 'Fictional-pass1', '192.0.2.10'), '')
+            self.assertEqual(server.signup('new@example.com', 'Fictional-pass1', 'Fictional-pass1', '192.0.2.10'),
+                             ('', True))
         self.assertEqual(pb.call_args_list[0].args, ('/api/collections/users/records', {
             'email': 'new@example.com', 'password': 'Fictional-pass1', 'passwordConfirm': 'Fictional-pass1',
             'requested': ['empire'], 'language': 'en'}))
@@ -713,20 +724,35 @@ class HubTests(OwnerTestCase):
     def test_website_signup_over_the_hourly_limit_says_when_to_try_again(self):
         with patch.object(server, 'pb_call', return_value=(429, {'status': 429, 'message': 'Too Many Requests.'})) as pb:
             self.assertEqual(server.signup('new@example.com', 'Fictional-pass1', 'Fictional-pass1', '192.0.2.10'),
-                             'Too many sign-ups from this network. Try again in an hour.')
+                             ('Too many sign-ups from this network. Try again in an hour.', False))
         self.assertEqual(pb.call_count, 1)  # no confirmation email asked for
         self.assertEqual(pb.call_args.kwargs['client_ip'], '192.0.2.10')
 
     def test_website_signup_says_when_the_confirmation_email_was_not_sent(self):
         for answer in ((429, {'status': 429, 'message': 'Too Many Requests.'}), (0, {})):
             with patch.object(server, 'pb_call', side_effect=[(200, {'id': 'signup000000001'}), answer]) as pb:
-                error = server.signup('new@example.com', 'Fictional-pass1', 'Fictional-pass1', '192.0.2.10')
-            self.assertIn('could not be sent', error)
-            self.assertIn('Forgot password?', error)
+                self.assertEqual(server.signup('new@example.com', 'Fictional-pass1', 'Fictional-pass1', '192.0.2.10'),
+                                 ('', False))
             self.assertEqual(pb.call_args.args[0], '/api/collections/users/request-verification')
             self.assertEqual(pb.call_args.kwargs['client_ip'], '192.0.2.10')
         with patch.object(server, 'pb_call', side_effect=[(200, {'id': 'signup000000001'}), (204, {})]):
-            self.assertEqual(server.signup('new@example.com', 'Fictional-pass1', 'Fictional-pass1', '192.0.2.10'), '')
+            self.assertEqual(server.signup('new@example.com', 'Fictional-pass1', 'Fictional-pass1', '192.0.2.10'),
+                             ('', True))
+        sent, unsent = server.signup_done_page('new@example.com').decode(), \
+            server.signup_done_page('new@example.com', False).decode()
+        self.assertIn('We sent a confirmation link', sent)
+        self.assertNotIn('We sent', unsent)
+        self.assertIn('could not be sent', unsent)
+        for text in (sent, unsent):
+            self.assertIn('<a href="/forgot">Forgot password?</a>', text)
+
+    def test_password_reset_over_the_hourly_limit_says_so(self):
+        for answer, expected in (((429, {'status': 429}), False), ((204, {}), True), ((0, {}), True)):
+            with patch.object(server, 'pb_call', return_value=answer) as pb:
+                self.assertIs(server.request_reset('someone@example.com', '192.0.2.10'), expected)
+            self.assertEqual(pb.call_args.kwargs['client_ip'], '192.0.2.10')
+        self.assertIn('Too many reset requests', server.forgot_page('Too many reset requests from this network. '
+                                                                    'Try again in an hour.').decode())
 
     def test_approval_action_validation(self):
         for body in ({'approve': False}, {'approve': 1}, {'decline': 1}, {},
