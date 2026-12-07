@@ -765,11 +765,12 @@ try:
 
     # Sign-up limits (owner, 2026-12-07): 5 per hour per address for new accounts, confirmation emails, password
     # resets and email changes; superusers are never limited. Addresses no account has, so nothing is mailed, except
-    # the email changes, which mail the new address.
+    # the email changes, which mail the new address. An administrator's password reset is limited the same way.
     rules = must('GET', '/api/settings', token=supertoken)['rateLimits']['rules']
-    check('sign-ups, confirmation emails, password resets and email changes are limited to 5 per hour', all(
-        {'label': 'users:' + action, 'audience': '', 'duration': 3600, 'maxRequests': 5} in rules
-        for action in ('create', 'requestVerification', 'requestPasswordReset', 'requestEmailChange')))
+    check('sign-ups, confirmation emails, password resets, email changes and administrator resets are limited to 5 '
+          'per hour', all({'label': label, 'audience': '', 'duration': 3600, 'maxRequests': 5} in rules for label in (
+              'users:create', 'users:requestVerification', 'users:requestPasswordReset', 'users:requestEmailChange',
+              '_superusers:requestPasswordReset')))
     visitor, other = ['X-Forwarded-For: 198.51.100.17'], ['X-Forwarded-For: 198.51.100.18']
     create('changing-email@example.com', approved=True, verified=True, services=['empire'])
     changing_token = login('users', 'changing-email@example.com')
@@ -778,7 +779,13 @@ try:
     email_changes = [call('POST', '/api/collections/users/request-email-change',
                           {'newEmail': f'changed-{n}@example.com'}, changing_token, headers=visitor)[0]
                      for n in range(6)]
-    change_mails = new_mails(mark, 5)
+    another_change = call('POST', '/api/collections/users/request-email-change',
+                          {'newEmail': 'changed-other@example.com'}, changing_token, headers=other)[0]
+    change_mails = new_mails(mark, 6)
+    admin_resets = [call('POST', '/api/collections/_superusers/request-password-reset',
+                         {'email': f'nobody-admin-{n}@example.com'}, headers=visitor)[0] for n in range(6)]
+    another_admin_reset = call('POST', '/api/collections/_superusers/request-password-reset',
+                               {'email': 'nobody-admin@example.com'}, headers=other)[0]
     signups = [call('POST', '/api/collections/users/records', {
         'email': f'limited-{n}@example.com', 'password': password, 'passwordConfirm': password,
         'requested': ['empire'], 'language': 'en'}, headers=visitor)[0] for n in range(6)]
@@ -803,8 +810,15 @@ try:
     check('the 6th password reset from one address within the hour is refused (429)',
           limited['request-password-reset'] == [204] * 5 + [429] and another_reset == 204)
     # An approved account could otherwise make the server mail any address it types, 300 times in 10 seconds.
-    check('the 6th email change from one address within the hour is refused (429), and only 5 mails went out',
-          email_changes == [204] * 5 + [429] and len(change_mails) == 5 and quiet(mark + 5))
+    check('the 6th email change from one address within the hour is refused (429); another address still may',
+          email_changes == [204] * 5 + [429] and another_change == 204)
+    check('... and only the allowed email changes were mailed, each to its new address',
+          sorted(message['To'].addresses[0].addr_spec for message in change_mails) ==
+          sorted([f'changed-{n}@example.com' for n in range(5)] + ['changed-other@example.com'])
+          and quiet(mark + 6))
+    # Without a login, anyone who knows an administrator's address could otherwise mail it a reset every 2 minutes.
+    check("the 6th administrator password reset from one address within the hour is refused (429)",
+          admin_resets == [204] * 5 + [429] and another_admin_reset == 204)
     mark = len(mails())
     push_mark = len(pushes())
 
@@ -1886,16 +1900,26 @@ def update_rule(names, admin_may_change):
     return ('(id = @request.auth.id && ' + OWN + ') || (@request.auth.admin = true && id != @request.auth.id && ' +
             ' && '.join('@request.body.' + name + ':isset = false' for name in untouchable) + ')')
 PY
-# email_change_limit down: its limit is gone, the sign-up limits and the others stay.
-migrate_down 'email change limit'
+# mail_limits down: its two limits are gone, every other limit stays as it was.
 python3 - <<'PY'
-import json, os, sqlite3, sys
+import json, os, sqlite3
 with sqlite3.connect(os.environ['RULES_TMP'] + '/data/data.db') as db:
     settings = json.loads(db.execute("SELECT value FROM _params WHERE id = 'settings'").fetchone()[0])
-labels = [rule['label'] for rule in settings['rateLimits']['rules']]
-ok = ('users:requestEmailChange' not in labels
-      and {'users:create', 'users:requestVerification', 'users:requestPasswordReset', 'contact:create'} <= set(labels))
-print(('PASS' if ok else 'FAIL') + ' migration down removes the email change limit and keeps the others')
+with open(os.environ['RULES_TMP'] + '/rate-limits.json', 'w') as saved:
+    json.dump(settings['rateLimits']['rules'], saved)
+PY
+migrate_down 'mail limits'
+python3 - <<'PY'
+import json, os, sqlite3, sys
+with open(os.environ['RULES_TMP'] + '/rate-limits.json') as saved:
+    before = json.load(saved)
+with sqlite3.connect(os.environ['RULES_TMP'] + '/data/data.db') as db:
+    settings = json.loads(db.execute("SELECT value FROM _params WHERE id = 'settings'").fetchone()[0])
+mine = {'users:requestEmailChange', '_superusers:requestPasswordReset'}
+after = settings['rateLimits']['rules']
+ok = mine <= {rule['label'] for rule in before} and after == [rule for rule in before if rule['label'] not in mine]
+print(('PASS' if ok else 'FAIL') + ' migration down removes the email change and administrator reset limits and keeps '
+      'every other limit')
 sys.exit(0 if ok else 1)
 PY
 # signup_limits down: its three limits are gone, the other limits stay.
@@ -1960,7 +1984,7 @@ ok = record == ('Legacy Name With Several Line Breaks', '2032-03-01 08:00:00.000
 print(('PASS' if ok else 'FAIL') + ' the legacy contact accepts a handled date after migration')
 sys.exit(0 if ok else 1)
 PY
-migrate_down 'email change limit again'
+migrate_down 'mail limits again'
 migrate_down 'sign-up limits again'
 migrate_down 'support sends again'
 # Simulate an existing installation with the old wording and a local addition to the body.
@@ -2014,7 +2038,7 @@ copy_updated = copy_updated and options['resetPasswordTemplate'] == expected_opt
 print(('PASS' if copy_updated else 'FAIL') + ' migration up refreshes the saved approval wording in both languages')
 sys.exit(0 if ok and copy_updated else 1)
 PY
-migrate_down 'email change limit after reapply'
+migrate_down 'mail limits after reapply'
 migrate_down 'sign-up limits after reapply'
 migrate_down 'support sends after reapply'
 migrate_down 'verification approval copy again'
