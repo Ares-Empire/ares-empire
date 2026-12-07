@@ -99,8 +99,8 @@ www.ares-empire.de/arestemis/contact and /arestemis/kontakt, and the Ares Empire
 replaced the hub's general form and stays the Empire's general contact (`webauth/contact.py`, app `empire`). All three
 share the sending and the layout byte for byte (`web/shared/forms/`, README there). The pages post straight from the browser to
 the account server (`POST /api/collections/contact/records`, no login; PocketBase allows cross-origin requests), so the
-rate limit counts the visitor; never proxy them. Aresium's Contact & support without a login (empire-ios) posts here
-too. Migrations `1793200000_contact.js`, `1793700000_contact_app_kind.js`; hook `pb_hooks/contact.pb.js`, checks and
+rate limit counts the visitor; never proxy them. Aresium's and Arestia's Contact & support without a login (empire-ios) post
+here too; the footer that ends their message names the app. Migrations `1793200000_contact.js`, `1793700000_contact_app_kind.js`; hook `pb_hooks/contact.pb.js`, checks and
 email in `pb_hooks/lib/contact.js`.
 
 - **Collection `contact`:** `name` (optional, ≤ 100, one line), `email` (required, checked as an email address), `message`

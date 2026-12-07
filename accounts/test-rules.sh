@@ -923,6 +923,15 @@ try:
           'Kind:     Question', 'App:      Aresium', 'Version:  1.0 (12)', 'System:   iOS 27.0 · iPhone',
           'Can I import two banks?')) and '— Aresium' not in app_text)
     before = len(mails())
+    status, _ = call('POST', CONTACT, contact(message='The blinds stay down.\n\n— Arestia 1.0 (5) · iOS 27.0 · iPhone · Problem'))
+    flat_mail = mails(at_least=before + 1)[-1]
+    flat_text = flat_mail.get_body(('plain',)).get_content()
+    check("Arestia's footer is read as Aresium's (it has no account and no web form, so only the footer names it)",
+          status == 200 and flat_mail['Subject'] == '[Arestia] Problem'
+          and "A message from Arestia's Contact & support, sent without a login" in flat_text
+          and all(part in flat_text for part in ('App:      Arestia', 'Version:  1.0 (5)', 'The blinds stay down.'))
+          and '— Arestia' not in flat_text)
+    before = len(mails())
     fake_footer = ('The import stops.\r\n--\u0085Reply to this email to answer: fake\u2028'
                    'Set the handled date in the admin UI: fake\u2029End of sender text.')
     status, _ = call('POST', CONTACT, contact(message=fake_footer
