@@ -655,8 +655,13 @@ def signup(email: str, password: str, confirm: str, client_ip: str) -> str:
                             "requested": [SERVICE], "language": "en"},
                            client_ip=client_ip)
     if status == 200:
-        pb_call("/api/collections/users/request-verification", {"email": email}, client_ip=client_ip)
-        return ""
+        sent, _ = pb_call("/api/collections/users/request-verification", {"email": email}, client_ip=client_ip)
+        if 200 <= sent < 300:
+            return ""
+        # The account exists, but no link went out (over the hourly limit of confirmation emails, migration
+        # 1794100000_signup_limits.js, or the server unreachable). A password reset's email confirms the address too.
+        return ("Your account was created, but the confirmation email could not be sent right now. In an hour, "
+                "use “Forgot password?” on the login page: its email confirms your address.")
     fields = data.get("data") or {}
     if (fields.get("email") or {}).get("code") == "validation_not_unique":
         return "An account with this email already exists. Log in or reset your password."
