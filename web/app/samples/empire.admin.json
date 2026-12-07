@@ -180,6 +180,11 @@
     {
       "at": "2026-12-07",
       "project": "aresium",
+      "text": "Aresium 1.0 is with Apple for review, the first Empire app sent to the App Store. Its privacy label lists one thing: a bank's file format, shared only if the person chooses to, and not linked to anyone. When Apple approves it, it goes live only once it is released by hand."
+    },
+    {
+      "at": "2026-12-07",
+      "project": "aresium",
       "text": "Aresium 1.0 build 33 is on TestFlight, the first upload signed without Xcode's own login, so an upload no longer waits for an unlocked Mac. It brings what was asked for after trying 1.0 on the iPhone: imports named by their day, a sideways swipe between Expenses and Income on Overview and a month's page, and a tidier Numbers screen (a smaller € sign, the cards closer to the number). And the account server no longer writes anyone's IP address into its logs."
     },
     {
