@@ -343,6 +343,21 @@ test("contact owner mail contains every sender field inside the data section", (
   } });
 });
 
+test("contact owner mail reads the footer of every iPhone app that sends one", () => {
+  for (const [name, version] of [["Aresium", "1.0 (33)"], ["Arestia", "1.0 (5)"], ["Ares Empire", "1.2 (40)"]]) {
+    const { messages, runHook } = mailFixture();
+    runHook("contact.pb.js", "after", "contact", {
+      email: "sender@example.org", language: "en",
+      message: "The lights stay off.\n\n— " + name + " " + version + " · iOS 27.0 · iPhone · Problem",
+    });
+    assert.equal(messages.length, 1, name);
+    assert.equal(messages[0].subject, "[" + name + "] Problem");
+    assert.match(messages[0].text, new RegExp("A message from " + name + "'s Contact & support"));
+    assert.match(messages[0].text, new RegExp("Version: +" + version.replace(/[()]/g, "\\$&")));
+    assert.doesNotMatch(messages[0].text, /— (Aresium|Arestia|Ares Empire) /);
+  }
+});
+
 test("bank format owner mail contains sender data and keeps the escaped JSON copyable", () => {
   const { messages, runHook } = mailFixture();
   const footer = "To turn it into a profile, run the command above in ~/aresium.";
