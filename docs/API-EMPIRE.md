@@ -170,7 +170,9 @@ A province's iPhone app does not depend on who may see it, so it is not in the c
   there is one. **Setting one:** App Store Connect → the app → TestFlight → External Testing → the group → Public Link
   (`https://testflight.apple.com/join/<code>`); later the App Store page (`https://apps.apple.com/…`). Put it into
   `install`, commit and push; the hub reads the file at every request, so the next answer carries it. A link that is
-  not `https://` counts as `null` (`webauth/test_server.py` checks the file).
+  not `https://` counts as `null` (`webauth/test_server.py` checks the file). Aresium's (2026-12-09) is
+  `https://aresium.de/app`, which aresium.de sends on to its App Store page; the phone hub shows such a link as
+  Apple's badge (`web/app/empire-api.js` → `inAppStore`).
 
 ## Live lines
 
