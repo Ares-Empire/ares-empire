@@ -545,7 +545,7 @@
     {
       "at": "2026-10-25",
       "project": "empire",
-      "text": "Every Empire app got light mode: Settings → Appearance (like the iPhone, light or dark) in each app, with every colour shared as a light and a dark value, so each future app has both from its first screen. Aresium keeps its red mode on top of either; the Empire app becomes a marble hall by day (ivory wall, antique gold, the bust as a faint relief); the widgets follow the home screen."
+      "text": "Every Empire app got light mode: Settings → Appearance (like the iPhone, light or dark) in each app, with every colour shared as a light and a dark value, so each future app has both from its first screen. The Empire app becomes a marble hall by day (ivory wall, antique gold, the bust as a faint relief); the widgets follow the home screen."
     },
     {
       "at": "2026-10-25",
@@ -610,7 +610,7 @@
     {
       "at": "2026-10-23",
       "project": "aresium",
-      "text": "The Aresium iPhone app grew to the full mobile site: transaction detail and recategorise, import (button and share sheet), the red Aresium mode with the ARESIUM band and intro, and two home-screen widgets (this month's spending line; Groceries + Drogerie). The server now also sends the recategorise choices and each month's running total; the old browser calculation and the paint animation are gone."
+      "text": "The Aresium iPhone app grew to the full mobile site: transaction detail and recategorise, import (button and share sheet), and two home-screen widgets (this month's spending line; Groceries + Drogerie). The server now also sends the recategorise choices and each month's running total; the old browser calculation and the paint animation are gone."
     },
     {
       "at": "2026-10-23",
