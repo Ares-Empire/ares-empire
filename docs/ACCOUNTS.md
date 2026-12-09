@@ -92,7 +92,9 @@ account server, and the owner gets it by email. Migration `1793100000_feedback.j
 ## Website contact form (`contact`, 2026-10-25)
 
 Anyone can write to the owner without an account at www.ares-empire.de/kontakt (German) or /contact (English); the imprint
-names it as the second quick way to reach him besides email. Since 2026-10-30 an app can have its own form, in its own
+names it as the second quick way to reach him besides email, and the legal pages' footer links it. Reached from an app
+with its own form (`?app=aresium`, `?app=arestemis`), the imprint and the footer name that app's form instead
+(`webauth/legal.py` → `APP_CONTACT`; 2026-12-09). Since 2026-10-30 an app can have its own form, in its own
 look, which is also where people ask for the app ("Get the app" is `?topic=access`): Aresium's at aresium.de/contact and
 /kontakt (`aresium` `src/web/contact-page.ts`), and since 2026-11-01 on the hub Arestemis's at
 www.ares-empire.de/arestemis/contact and /arestemis/kontakt, and the Ares Empire's own at /contact and /kontakt, which
@@ -140,7 +142,9 @@ email in `pb_hooks/lib/contact.js`.
   copy `web/shared/forms/contact-form.js` and `contact-form.css` as they are, write the page with the same markup, set
   `data-app`, give it a Content-Security-Policy with `connect-src https://auth.ares-empire.de`, and pin the hashes in
   its tests (`web/shared/forms/README.md`). Then its "get the app" links (patrikbreeck.com `content/apps.json` →
-  `request`, the hub's demo) point there, and the policy's section 4 covers it.
+  `request`, the hub's demo) point there, and the policy's section 4 covers it. Add it to `APP_CONTACT` in
+  `webauth/legal.py` and let its links to the privacy policy and imprint pass `?app=<app>`, so their contact links lead
+  to its form and not the Empire's.
 
 ## Bank formats shared from Aresium (`bank_formats`, 2026-10-27)
 

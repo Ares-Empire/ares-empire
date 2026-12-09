@@ -814,9 +814,11 @@ class Handler(LimitedRequestHandler, SimpleHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def _send_legal(self, path: str) -> None:
-        """A legal page for everyone, logged in or not; 404 while it is missing or still a draft."""
-        rendered = legal.render(path, WEB_ROOT, preview=legal.preview_enabled())
+    def _send_legal(self, path: str, query: str) -> None:
+        """A legal page for everyone, logged in or not, linking the contact form of the app `?app=` names (legal.py →
+        APP_CONTACT); 404 while it is missing or still a draft."""
+        app = (parse_qs(query).get("app") or [None])[0]
+        rendered = legal.render(path, WEB_ROOT, preview=legal.preview_enabled(), app=app)
         if rendered is None:
             self.log_message("legal page %s not published (missing, or still holds a draft marker)", path)
             return self.send_error(HTTPStatus.NOT_FOUND)
@@ -939,7 +941,7 @@ class Handler(LimitedRequestHandler, SimpleHTTPRequestHandler):
         if path == "/api/empire" or path.startswith("/api/empire/"):
             return self._api(path)
         if path in legal.PAGES:
-            return self._send_legal(path)
+            return self._send_legal(path, url.query)
         if path in contact.PAGES:
             return self._send_contact(path, url.query)
         if path in ("/login", "/login/email", "/signup", "/forgot"):
@@ -977,7 +979,7 @@ class Handler(LimitedRequestHandler, SimpleHTTPRequestHandler):
         if path == "/api/empire" or path.startswith("/api/empire/"):
             return self._api(path)
         if path in legal.PAGES:
-            return self._send_legal(path)
+            return self._send_legal(path, url.query)
         if path in contact.PAGES:
             return self._send_contact(path, url.query)
         if path == "/demo":

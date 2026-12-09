@@ -4,7 +4,8 @@ Empire get pages in the style of Aresium's own, aresium.de/contact:
 - the Ares Empire's, www.ares-empire.de/contact and /kontakt: the Empire's general contact (the imprint names it) and
   where people ask for the Ares Empire app;
 - Arestemis's, www.ares-empire.de/arestemis/contact and /arestemis/kontakt (Arestemis has no website; its API lives
-  under /api/arestemis on the same host).
+  under /api/arestemis on the same host). Its privacy and imprint links pass `?app=arestemis`, so the legal pages'
+  contact links lead back to it (webauth/legal.py → APP_CONTACT), as they lead to aresium.de/contact from Aresium.
 
 Each is one form for asking for the iPhone app (`?topic=access`) and for questions, problems and ideas, laid out like
 Contact & support in the apps (empire-ios Shared/Support) and in the app's own look. The markup is Aresium's
@@ -245,7 +246,11 @@ def page(app_slug: str, language: str, topic: str = DEFAULT_TOPIC) -> str:
         f'data-note="{esc(w["note_app"] if t == "access" else w["note_answer"])}"'
         f'{" data-optional" if t == "access" else ""}>{esc(w["topics"][t])}</option>' for t in TOPICS)
     icons = "".join(icon(t, f' data-topic-icon="{t}"{"" if t == topic else " hidden"}') for t in TOPICS)
-    imprint_link = f'<a href="{IMPRINT[language]}">{esc(w["imprint_inline"])}</a>'
+    # An app with this form as its own (legal.APP_CONTACT) passes itself to the privacy policy and imprint, so their
+    # contact links lead back here and not to the Empire's form.
+    from_app = f"?app={app.slug}" if app.slug in legal.APP_CONTACT else ""
+    policy, imprint = POLICY[language] + from_app, IMPRINT[language] + from_app
+    imprint_link = f'<a href="{imprint}">{esc(w["imprint_inline"])}</a>'
     problems = "\n          ".join(
         f'<p class="problem" data-problem="{name}" hidden>{icon("alert")}<span>'
         f'{esc(text).replace("%i", imprint_link)}</span></p>'
@@ -320,7 +325,7 @@ def page(app_slug: str, language: str, topic: str = DEFAULT_TOPIC) -> str:
             </div>
           </fieldset>
           <p class="note" id="contact-note" data-topic-note>{esc(w["note_app"] if optional else w["note_answer"])}</p>
-          <p class="note">{esc(w["privacy_lead"])} <a href="{POLICY[language]}">{esc(w["privacy"])}</a></p>
+          <p class="note">{esc(w["privacy_lead"])} <a href="{policy}">{esc(w["privacy"])}</a></p>
 
           <div class="trap" aria-hidden="true">
             <label for="contact-website">Website</label>
@@ -346,7 +351,7 @@ def page(app_slug: str, language: str, topic: str = DEFAULT_TOPIC) -> str:
     </main>
 
     <footer class="legal">
-      <a href="{POLICY[language]}">{esc(w["privacy"])}</a> · <a href="{IMPRINT[language]}">{esc(w["imprint"])}</a>
+      <a href="{policy}">{esc(w["privacy"])}</a> · <a href="{imprint}">{esc(w["imprint"])}</a>
     </footer>
   </div>
   <div class="band" aria-hidden="true">{band}</div>

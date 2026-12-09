@@ -12,7 +12,7 @@ import unittest
 import urllib.error
 from unittest.mock import patch
 from webauth.owner_fixture import OwnerTestCase
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from tools import empire_samples as samples
 from webauth import legal, server, texts
@@ -1307,6 +1307,60 @@ class LegalPageTests(OwnerTestCase):
                 self.assertIn('Art. 6', page)
         for name in ('impressum.html', 'imprint.html'):
             self.assertNotIn('lead to confirm', (WEB / 'legal' / name).read_text())
+
+    def test_reached_from_an_app_with_its_own_form_the_pages_link_that_form(self):
+        # Each app gets its own contact form instead of the hub's (owner, 2026-10-30; aresium.de, 2026-12-09).
+        forms = {('aresium', 'en'): ('https://aresium.de/contact?look=dark', 'aresium.de/contact'),
+                 ('aresium', 'de'): ('https://aresium.de/kontakt?look=dark', 'aresium.de/kontakt'),
+                 ('arestemis', 'en'): ('/arestemis/contact?look=dark', 'www.ares-empire.de/arestemis/contact'),
+                 ('arestemis', 'de'): ('/arestemis/kontakt?look=dark', 'www.ares-empire.de/arestemis/kontakt')}
+        self.assertEqual({app for app, _ in forms}, set(legal.APP_CONTACT))
+        with patch.object(server, 'WEB_ROOT', str(WEB)), patch.dict(os.environ, {'LEGAL_PREVIEW': '1'}):
+            for (app, language), (form, address) in forms.items():
+                for path, entry in legal.PAGES.items():
+                    if entry.language != language:
+                        continue
+                    with self.subTest(app=app, path=path):
+                        for method in ('GET', 'HEAD'):
+                            self.assertEqual(send(f'{path}?app={app}', method=method)[0], 200)
+                        page = send(f'{path}?app={app}')[1].decode()
+                        nav = re.search(r'<nav>(.*?)</nav>', page, re.S).group(1)
+                        label = legal.CONTACT_LABEL[language]
+                        self.assertIn(f'<a href="{form}">{label}</a>', nav)
+                        self.assertNotRegex(nav, r'href="/(contact|kontakt)[?"]')   # not the hub's form
+                        # the links to the other legal pages and the other language keep the app
+                        for href, _ in legal.NAV[language]:
+                            self.assertIn(f'<a href="{href}?app={app}"', nav)
+                        self.assertRegex(page, rf'<a class="lang" href="{entry.other}\?app={app}"')
+                        self.assertNotIn('{{', page)   # every placeholder was filled
+                        if path in ('/imprint', '/impressum'):
+                            self.assertIn(f'<a class="keep" href="{form}">{address}</a>', page)
+                            self.assertNotIn('www.ares-empire.de/contact<', page)
+                            self.assertNotIn('www.ares-empire.de/kontakt<', page)
+
+    def test_without_a_known_app_the_pages_keep_the_hubs_form_and_never_echo_the_value(self):
+        hostile = ('', 'empire', 'Aresium', 'aresium ', ' aresium', 'aresium/', 'aresium.de', 'arestemis?look=light',
+                   'https://evil.example/contact', '//evil.example', 'javascript:alert(1)', '"><script>alert(1)</script>',
+                   "' onmouseover='alert(1)", 'aresium\r\nSet-Cookie: x=1', '__class__', 'get', 'x' * 3000)
+        with patch.object(server, 'WEB_ROOT', str(WEB)), patch.dict(os.environ, {'LEGAL_PREVIEW': '1'}):
+            for path, entry in legal.PAGES.items():
+                plain = send(path)[1]
+                hub = legal.HUB_CONTACT[entry.language]
+                self.assertIn(f'<a href="{hub}?look=dark">'.encode(), plain)
+                self.assertNotIn(b'?app=', plain)
+                if path in ('/imprint', '/impressum'):
+                    self.assertIn(f'<a class="keep" href="{hub}?look=dark">www.ares-empire.de{hub}</a>'.encode(), plain)
+                for value in hostile:
+                    with self.subTest(path=path, value=value):
+                        status, body, _ = send(f'{path}?app={quote(value, safe="")}')
+                        self.assertEqual(status, 200)
+                        self.assertEqual(body, plain)   # exactly the page without the parameter
+                # only the first value counts, and an unknown one is ignored like any other
+                self.assertEqual(send(f'{path}?app=evil&app=aresium')[1], plain)
+                self.assertEqual(send(f'{path}?look=light&apps=aresium')[1], plain)
+            # rendering directly: an unknown app is the hub's form too
+            self.assertEqual(legal.render('/imprint', str(WEB), preview=True, app='"><b>'),
+                             legal.render('/imprint', str(WEB), preview=True))
 
     def test_the_real_pages_read_as_legal_documents(self):
         # Neutral statements, "Sie" where the reader is addressed (owner, 2026-10-25). Avoid "ich"/"du" and "I"/"my".

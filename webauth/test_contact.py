@@ -144,15 +144,24 @@ class PageTests(OwnerTestCase):
                     self.assertNotIn('mailto:', page)
 
     def test_the_privacy_policy_imprint_and_email_fallback_are_linked_in_the_pages_language(self):
-        for path, _, language, page in pages():
+        for path, slug, language, page in pages():
             with self.subTest(path=path):
                 privacy, imprint, label = (('/privacy', '/imprint', 'imprint') if language == 'en'
                                            else ('/datenschutz', '/impressum', 'Impressum'))
+                if slug == 'arestemis':   # its own form, so the legal pages' contact links lead back to it
+                    privacy, imprint = f'{privacy}?app=arestemis', f'{imprint}?app=arestemis'
+                self.assertNotIn('?app=empire', page)
                 self.assertEqual(count(page, f'<a href="{privacy}">'), 2)   # the note and the footer
                 self.assertEqual(count(page, f'<a href="{imprint}">'), 3)   # the footer and both fallbacks
                 link = re.escape(f'<a href="{imprint}">{label}</a>')
                 self.assertRegex(page, rf'data-problem="failed" hidden>[^\n]*<span>[^<]*{link}[^<]*</span></p>')
                 self.assertRegex(page, rf'<noscript><p class="note">[^<]*{link}[^<]*</p></noscript>')
+
+    def test_the_legal_pages_know_the_hubs_contact_forms_by_their_paths(self):
+        # legal.py can't import this module (it imports legal), so it names the forms itself: they must match.
+        self.assertEqual(legal.HUB_CONTACT, contact.APPS['empire'].paths)
+        self.assertEqual(legal.APP_CONTACT['arestemis'], contact.APPS['arestemis'].paths)
+        self.assertNotIn('empire', legal.APP_CONTACT)   # the hub's form is the default, never named by ?app=
 
     def test_the_empire_page_leads_home_and_arestemis_has_no_page_of_its_own(self):
         empire, arestemis = contact.page('empire', 'en'), contact.page('arestemis', 'de')
