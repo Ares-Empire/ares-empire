@@ -102,9 +102,13 @@
         <p className="em-detail-blurb">{province.blurb}</p>
         {province.live && <p className="em-detail-live">{province.live}</p>}
       </div>
-      {/* Its iPhone app's install link (TestFlight while testing): only sent for apps the account has. */}
-      {province.install && <a className="em-secondary em-install" href={province.install} target="_blank" rel="noopener">
-        <Glyph name="Download" size={16} />Install the iPhone app</a>}
+      {/* Its iPhone app's install link (TestFlight while testing): only sent for apps the account has. One that leads
+          to the App Store is Apple's badge, as Apple made it; any other is the button. */}
+      {province.install && (API.inAppStore(province.install)
+        ? <a className="em-store-badge" href={province.install} target="_blank" rel="noopener">
+          <img src="brand/app-store-badge.svg" alt="Download on the App Store" width="138" height="46" /></a>
+        : <a className="em-secondary em-install" href={province.install} target="_blank" rel="noopener">
+          <Glyph name="Download" size={16} />Install the iPhone app</a>)}
       <section className="em-detail-section"><h2>About</h2><p>{detail.about || province.blurb}</p></section>
       <section className="em-detail-section"><h2>Features</h2>
         {detail.features && detail.features.length ? <ul>{detail.features.map((feature, i) => <li key={i}><Glyph name="Check" size={15} />{feature}</li>)}</ul> : <p>No features listed yet.</p>}

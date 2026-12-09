@@ -529,8 +529,9 @@ def build(seed: dict | None = None) -> dict[str, object]:
 # ── The public demo (www.ares-empire.de/demo) ─────────────────────────────────
 # The hub for anyone, without an account (webauth/server.py serves it; web/app/empire-api.js loads these two files on
 # /demo). A made-up guest has the apps on the ring, with texts written for strangers and a made-up chronicle: when each
-# was started and finished (owner, 2026-10-27). Aresium links its own demo, and its install button its own contact form
-# with "Get the app" chosen (2026-10-30); Arestemis its own demo (arestemis.de since 2026-11-06, brief 144), its install button its own contact page on the hub on "Get the app" (2026-11-01); Arestoteles, without a form of its own, the Empire's contact page; Aresus and Aresync, the owner's own
+# was started and finished (owner, 2026-10-27). Aresium links its own demo, and its install link aresium.de/app, which
+# goes to the App Store since its release (2026-12-09; the hub shows it as Apple's badge, web/app/empire-api.js →
+# inAppStore); Arestemis its own demo (arestemis.de since 2026-11-06, brief 144), its install button its own contact page on the hub on "Get the app" (2026-11-01); Arestoteles, without a form of its own, the Empire's contact page; Aresus and Aresync, the owner's own
 # tools, are shown without a link or an install button. The demo's band asks for the Ares Empire app on the Empire's
 # page (web/app/empire-api.js). Nothing of the real seed's content goes into it: only its words (name, tagline, STATUS)
 # and the provinces' logos.
@@ -539,7 +540,7 @@ DEMO_WORDS_FILE = "demo-empire.js"          # window.EMPIRE on the demo page, in
 DEMO_TOKEN = "sample-demo-token"
 DEMO_REQUEST = "https://www.ares-empire.de/contact"   # the Empire's contact page: an app without a form of its own
 EMPIRE_REQUEST = DEMO_REQUEST + "?topic=access"       # the Ares Empire app (the demo's band, web/app/empire-api.js)
-ARESIUM_REQUEST = "https://aresium.de/app"   # request form until the App Store release, the store after (aresium src/web/links.ts, GET_APP)
+ARESIUM_REQUEST = "https://aresium.de/app"   # the App Store since the release (request form before; aresium src/web/links.ts, GET_APP)
 ARESTEMIS_REQUEST = "https://www.ares-empire.de/arestemis/contact?topic=access"   # its own page (webauth/contact.py)
 ARESTEMIS_DEMO = "https://arestemis.de/"   # the Arestemis server's public demo (brief 144), on its own domain
 ACCOUNTS[DEMO_TOKEN] = {"id": "sampledemo00001", "name": "Guest", "admin": False, "approved": True, "verified": True,
