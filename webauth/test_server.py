@@ -1308,6 +1308,15 @@ class LegalPageTests(OwnerTestCase):
         for name in ('impressum.html', 'imprint.html'):
             self.assertNotIn('lead to confirm', (WEB / 'legal' / name).read_text())
 
+    def test_the_policy_points_to_aresiums_own_in_its_language(self):
+        # aresium.de has its own privacy policy and imprint since 2026-12-09 (owner: every website gets its own).
+        with patch.object(server, 'WEB_ROOT', str(WEB)), patch.dict(os.environ, {'LEGAL_PREVIEW': '1'}):
+            for path, own in (('/privacy', 'https://aresium.de/privacy'), ('/datenschutz', 'https://aresium.de/datenschutz')):
+                page = send(path)[1].decode()
+                section = page.split('<h3>Aresium</h3>', 1)[1]
+                self.assertTrue(section.lstrip().startswith('<p>'), path)
+                self.assertIn(f'<a href="{own}">', section.split('</p>', 1)[0], path)
+
     def test_the_real_pages_read_as_legal_documents(self):
         # Neutral statements, "Sie" where the reader is addressed (owner, 2026-10-25). Avoid "ich"/"du" and "I"/"my".
         informal = {'de': re.compile(r'\b(?i:ich|mich|mir|mein\w*|du|dich|dir|dein\w*)\b'),
