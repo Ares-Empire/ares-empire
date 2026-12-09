@@ -23,6 +23,17 @@
     url.searchParams.set("look", HUB_LOOK);
     return href.split(/[?#]/, 1)[0] + url.search + url.hash;
   }
+  // An install link that leads to the App Store shows Apple's badge instead of the "Install the iPhone app" button
+  // (mobile.jsx): the store's own pages, and aresium.de/app, the one address for Aresium's iPhone app, which aresium.de
+  // sends on to its store page (aresium src/web/links.ts, GET_APP; tools/empire_samples.py, ARESIUM_REQUEST).
+  // TestFlight and contact pages keep the button.
+  const STORE_ADDRESSES = ["https://aresium.de/app"];
+  function inAppStore(href) {
+    let url;
+    try { url = new URL(href); } catch (_) { return false; }
+    return url.protocol === "https:"
+      && (url.hostname === "apps.apple.com" || STORE_ADDRESSES.includes(url.origin + url.pathname));
+  }
   const demoMode = location.pathname === "/demo";
   const sampleMode = demoMode || location.hostname === "localhost" || location.hostname === "127.0.0.1";
   const params = new URLSearchParams(location.search);
@@ -95,6 +106,7 @@
 
   window.EmpireData = {
     passLook,
+    inAppStore,
     sampleMode,
     demoMode,
     skipIntro: sampleMode && params.has("skipIntro"),
