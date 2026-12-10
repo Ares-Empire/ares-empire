@@ -16,15 +16,15 @@ des anfragenden Geräts, Datum und Uhrzeit, die aufgerufene Adresse und den Stat
 verwendet die IP-Adresse im Arbeitsspeicher, um etwa Anmeldeversuche und Kontaktanfragen zu begrenzen.</p>
 <p>Der Hub und der Push-Dienst protokollieren Uhrzeit, Anfragezeile und Statuscode zusammen mit der Adresse des
 Proxys im Systemjournal. Der Push-Dienst kann bei der Registrierung, Entfernung und Zustellung auch ein gekürztes
-Geräte-Token protokollieren. Die App-Server von Arestemis, Aresus und Arestoteles protokollieren Uhrzeit,
-Anfragemethode, Pfad, Statuscode und Client-Adresse. Diese kann die IP-Adresse des anfragenden Geräts sein.
-Aresus protokolliert auch etwaige URL-Parameter. Der Webserver (Caddy) kann bei Fehlern Angaben zur Anfrage
-einschließlich der IP-Adresse protokollieren. Die Protokolle dieser Dienste werden im Systemjournal geführt.
-Dort ist eine Aufbewahrung von 14 Tagen eingestellt.</p>
+Geräte-Token protokollieren. Die übrigen Server-Dienste der Apps können Uhrzeit, Anfragemethode, Pfad, Statuscode
+und Client-Adresse protokollieren. Diese kann die IP-Adresse des anfragenden Geräts sein. Der Webserver (Caddy)
+kann bei Fehlern Angaben zur Anfrage einschließlich der IP-Adresse protokollieren. Die Protokolle dieser Dienste
+werden im Systemjournal geführt. Dort ist eine Aufbewahrung von 14 Tagen eingestellt.</p>
 <p>Der Kontoserver führt ein eigenes Anfrageprotokoll mit Uhrzeit, Anfragemethode und aufgerufener Adresse,
-Statuscode, Browser-Kennung (User-Agent) und verweisender Seite (Referrer). Die Protokollierung der Kennung des
-angemeldeten Kontos sowie seit dem 7. Dezember 2026 die Protokollierung der Client-IP-Adresse sind abgeschaltet.
-Das laufende Protokoll wird 5 Tage aufbewahrt.
+Statuscode, Browser-Kennung (User-Agent) und verweisender Seite (Referrer). Aufgerufene Adressen können
+Kontokennungen enthalten. Auch Fehlereinträge können ein Konto identifizieren. Das separate Protokollfeld für
+die Kennung des angemeldeten Kontos ist abgeschaltet. Seit dem 7. Dezember 2026 wird die Client-IP-Adresse nicht
+mehr protokolliert. Das laufende Protokoll wird 5 Tage aufbewahrt.
 Die Protokolldatenbank des Kontoservers ist in den in Abschnitt 9 beschriebenen Sicherungen enthalten.
 Die Demos zeigen erfundene Beispieldaten.
 Eingaben in den Demos bleiben im Browser.</p>
@@ -42,8 +42,8 @@ Speicher des Browsers (localStorage) gespeichert. Enthält ein Link eine Einstel
 Adresse, verwendet die Seite diese für den Besuch. Rechtsgrundlage für das Speichern der gewählten Darstellung
 ist § 25 Abs. 2 Nr. 2 TDDDG.</p>
 <p>Der Hub verwendet außerdem den Sitzungsspeicher des Browsers (sessionStorage), damit die Einführung in
-derselben Browser-Sitzung nur einmal abgespielt wird. Gespeicherte Einstellungen lassen sich mit den Website-Daten
-des Browsers löschen.</p>
+derselben Browser-Sitzung nur einmal abgespielt wird. Rechtsgrundlage ist § 25 Abs. 2 Nr. 2 TDDDG. Gespeicherte
+Einstellungen lassen sich mit den Website-Daten des Browsers löschen.</p>
 
 <h2>4. Kontaktformulare und E-Mail</h2>
 <p>Bei Nutzung der Kontaktformulare des Hubs (<a href="/kontakt?look=dark">www.ares-empire.de/kontakt</a> und
@@ -99,16 +99,19 @@ Ablehnung. Das Konto kann in den Apps gelöscht werden, die die Anmeldung von Ar
 Konto). Die Löschung kann auch per E-Mail an <a href="mailto:{{OWNER_EMAIL}}">{{OWNER_EMAIL}}</a> verlangt werden.
 Mit dem Konto werden auch seine Daten in den Diensten gelöscht, vorbehaltlich der in den Abschnitten 2, 6, 7 und 9
 beschriebenen Aufbewahrung. Der Zugang zu einer einzelnen App kann auch beendet werden, während das Konto bestehen
-bleibt. Der Kontoserver behält die Kontokennung und den Status der Löschaufträge, um Löschungen auszuführen und
-nachzuverfolgen.</p>
+bleibt.</p>
+<p>Der Kontoserver bewahrt die Löschdatensätze mit Kontokennung und Auftragsstatus auch nach der Löschung des
+Kontos auf. Für diese Datensätze gibt es keine feste Aufbewahrungsfrist und keine automatische Löschung.
+Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse besteht darin, Löschungen zuverlässig
+auszuführen und ihr Ergebnis zu dokumentieren.</p>
 
 <h2>6. iPhone-Apps</h2>
 <h3>Anmeldung</h3>
-<p>Die Apps Ares Empire, Arestemis, Aresus und Arestoteles verwenden das Benutzerkonto nach Abschnitt 5. Bei der
-Anmeldung werden E-Mail-Adresse und Passwort an den Kontoserver übermittelt. Das Anmelde-Token wird im Schlüsselbund
-des iPhones gespeichert, gemeinsam für diese Apps auf dem Gerät, und bei der Abmeldung gelöscht. Diese Speicherung
-ist für die Nutzung dieser Apps unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Rechtsgrundlage der Verarbeitung
-ist Art. 6 Abs. 1 lit. b DSGVO.</p>
+<p>Für die Anmeldung mit Ares Empire in den Apps wird das Benutzerkonto nach Abschnitt 5 verwendet. Bei der
+Anmeldung werden E-Mail-Adresse und Passwort an den Kontoserver übermittelt. Das Anmelde-Token wird gemeinsam
+für die Apps, die diese Anmeldung auf dem Gerät nutzen, im Schlüsselbund des iPhones gespeichert und bei der
+Abmeldung gelöscht. Diese Speicherung ist für die Nutzung dieser Apps unbedingt erforderlich (§ 25 Abs. 2 Nr. 2
+TDDDG). Rechtsgrundlage der Verarbeitung ist Art. 6 Abs. 1 lit. b DSGVO.</p>
 <h3>Kontakt und Support</h3>
 <p>Zweck und Rechtsgrundlage für den App-Support entsprechen Abschnitt 4.</p>
 <p>Nachrichten angemeldeter Nutzer werden mit Art der Nachricht, Text, App und App-Version, iOS-Version und
@@ -117,10 +120,6 @@ sendet sie per E-Mail an den Verantwortlichen. Die E-Mail-Adresse des Kontos die
 Verantwortliche löscht den Datensatz 12 Monate nach Abschluss der Anfrage von Hand. Wird das Konto vorher
 gelöscht, wird der Datensatz automatisch mitgelöscht. Die Kopie im Postfach wird wie in Abschnitt 4 beschrieben
 von Hand gelöscht.</p>
-<p>Für das Kontaktformular in Arestia gilt das in Abschnitt 4 beschriebene Verfahren. Name und E-Mail-Adresse
-sind erforderlich. Zusätzlich werden die Art der Nachricht, App und App-Version, iOS-Version, Gerätetyp und
-Sprache der App übermittelt.</p>
-
 <h3>Push-Mitteilungen</h3>
 <p>Wird der Empfang von Mitteilungen in iOS für eine App erlaubt, die den Push-Dienst nutzt, übermittelt die App das
 von Apple vergebene Geräte-Token zusammen mit dem Benutzerkonto, der App, ihrer Sprache und der Push-Umgebung (Test-
@@ -220,6 +219,5 @@ Verantwortlichen zuständig ist das Bayerische Landesamt für Datenschutzaufsich
 91522 Ansbach, <a href="https://www.lda.bayern.de">www.lda.bayern.de</a>.</p>
 
 <h2>11. Erforderlichkeit der Angaben und automatisierte Entscheidungen</h2>
-<p>Für die Registrierung und für eine Antwort auf Nachrichten über ein Kontaktformular ist eine E-Mail-Adresse
-erforderlich. Das Kontaktformular in Arestia erfordert außerdem einen Namen. Eine automatisierte
-Entscheidungsfindung einschließlich Profiling (Art. 22 DSGVO) findet nicht statt.</p>
+<p>Für die Registrierung und das Absenden eines Kontaktformulars ist eine E-Mail-Adresse erforderlich.
+Eine automatisierte Entscheidungsfindung einschließlich Profiling (Art. 22 DSGVO) findet nicht statt.</p>

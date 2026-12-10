@@ -16,13 +16,14 @@ the date and time, the requested address and the response status. The account se
 to limit requests such as login attempts and contact submissions.</p>
 <p>The hub and push service record the time, request line and response status in the system journal with the
 proxy's address. The push service can also log a shortened device token during registration, removal and delivery.
-The Arestemis, Aresus and Arestoteles app servers record the time, request method, path, status and client address,
-which can be the requesting device's IP address. Aresus also logs any query parameters. The web server (Caddy)
-can record request details, including the IP address, when logging errors. These services' logs go to the
-system journal, which is configured to retain entries for 14 days.</p>
+The apps' other server services can record the time, request method, path, status and client address, which can
+be the requesting device's IP address. The web server (Caddy) can record request details, including the IP address,
+when logging errors. These services' logs go to the system journal, which is configured to retain entries for
+14 days.</p>
 <p>The account server keeps a separate request log with the time, request method and address, response status,
-browser identification (user agent) and referring page (referrer). Logging of the authenticated account ID is
-disabled. The client IP address stopped being logged on 7 December 2026. The live log is kept for 5 days.
+browser identification (user agent) and referring page (referrer). Requested addresses can contain account IDs,
+and error entries can identify an account. The dedicated field for the authenticated account ID is disabled.
+The client IP address stopped being logged on 7 December 2026. The live log is kept for 5 days.
 The account server's log database is included in the backups described in section 9. The demos show made-up
 sample data. Entries made in the demos stay in the browser.</p>
 <p>The purposes are providing the websites and the services, securing the systems, investigating errors and
@@ -36,7 +37,7 @@ technically necessary to stay logged in, is valid for 30 days and is deleted on 
 local storage (localStorage). If a link carries a display setting in its address, the page uses that setting for the
 visit. The legal basis for remembering the display choice is § 25(2) no. 2 TDDDG.</p>
 <p>The hub also uses session storage (sessionStorage) to avoid replaying the introduction in the same browser
-session. Stored settings can be cleared with the browser's site data.</p>
+session. The legal basis is § 25(2) no. 2 TDDDG. Stored settings can be cleared with the browser's site data.</p>
 
 <h2>4. Contact forms and email</h2>
 <p>The hub's contact forms (<a href="/contact?look=dark">www.ares-empire.de/contact</a> and
@@ -87,15 +88,17 @@ against unauthorised access.</p>
 are approved or rejected. The account can be deleted in the apps that use the Ares Empire login (Settings →
 Account). Deletion can also be requested by email to <a href="mailto:{{OWNER_EMAIL}}">{{OWNER_EMAIL}}</a>. Deleting
 the account also removes its service data, subject to the retention described in sections 2, 6, 7 and 9. Access to an
-individual app can also be ended while keeping the account. The account server retains the account ID and job
-status to process and track deletions.</p>
+individual app can also be ended while keeping the account.</p>
+<p>The account server retains deletion records containing the account ID and job status after the account has been
+deleted. There is no fixed retention period or automatic cleanup for these records. The legal basis is
+Art. 6(1)(f) GDPR. The legitimate interest is carrying out deletions reliably and documenting their outcome.</p>
 
 <h2>6. iPhone apps</h2>
 <h3>Login</h3>
-<p>The Ares Empire, Arestemis, Aresus and Arestoteles apps use the user account described in section 5. On login,
-the email address and password are sent to the account server. The login token is stored in the iPhone's keychain,
-shared by these apps on that device, and deleted on logout. This storage is strictly necessary for using these
-apps (§ 25(2) no. 2 TDDDG). The legal basis for the processing is Art. 6(1)(b) GDPR.</p>
+<p>Signing in with Ares Empire in an app uses the account described in section 5. On login, the email address and
+password are sent to the account server. The login token is stored in the iPhone's keychain, shared by the apps that
+use this login on the device, and deleted on logout. This storage is strictly necessary for using these apps
+(§ 25(2) no. 2 TDDDG). The legal basis for the processing is Art. 6(1)(b) GDPR.</p>
 <h3>Contact and support</h3>
 <p>The purpose and legal basis for app support are the same as in section 4.</p>
 <p>Messages from signed-in users are stored on the account server with their type, text, app and version, iOS
@@ -103,9 +106,6 @@ version and device type, language, account and time of submission. The server se
 controller by email and uses the account's email address as the reply address. The controller deletes the record
 by hand 12 months after the enquiry is handled. The record is automatically deleted if the account is deleted
 earlier. The mailbox copy is deleted by hand as described in section 4.</p>
-<p>Arestia's contact form in the app uses the process described in section 4. It requires a name and an email
-address. The type of message, app and version, iOS version, device type and app language are also sent.</p>
-
 <h3>Push notifications</h3>
 <p>If notifications are allowed in iOS for an app that uses the push service, the app sends the device token
 assigned by Apple together with the user account, the app, its language and the push environment (test or
@@ -201,6 +201,5 @@ authority responsible for the controller is the Bayerisches Landesamt für Daten
 91522 Ansbach, Germany, <a href="https://www.lda.bayern.de">www.lda.bayern.de</a>.</p>
 
 <h2>11. Required information and automated decisions</h2>
-<p>An email address is required to register and to receive a reply to messages sent using a contact form. Arestia's
-contact form in the app also requires a name. No automated decision-making, including profiling (Art. 22 GDPR),
-takes place.</p>
+<p>An email address is required to register and to submit a contact form. No automated decision-making, including
+profiling (Art. 22 GDPR), takes place.</p>

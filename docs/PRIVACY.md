@@ -30,12 +30,13 @@ account rule tests use a made-up `ARES_OWNER_EMAIL`, never the real file.
 ## What the public pages cover
 
 This file is the full internal inventory. The hub's policy covers www.ares-empire.de and its demo, the Arestemis
-demo at arestemis.de, Empire accounts and the shared account server, the hub's contact forms, and processing
-for the other iPhone apps, including signed-in support and push, Arestia's contact form, and Arestemis's
-searches. The apps Ares Empire, Arestemis, Aresus, Arestoteles and Arestia link the hub's pages from Settings
-(`empire-ios`: `Shared/Auth/EmpireSession.swift`, `Shared/Design/SettingsScreen.swift`). The public text covers processing
-that concerns people other than the owner. It uses impersonal statements, with “Sie” or “you” where the reader
-has to act, as in the rights section (owner, 2026-10-27).
+demo at arestemis.de, Empire accounts and the shared account server, the hub's contact forms, and app processing
+that concerns people other than the owner, including signed-in support, push and Arestemis searches. Services that
+hold only the owner's data (Aresus, Arestoteles, Aresync and Arestia) are documented here and omitted by name from
+the public pages (owner, 2026-10-25). Shared processing that affects other people is described generically.
+The apps Ares Empire, Arestemis, Aresus, Arestoteles and Arestia link the hub's pages from Settings
+(`empire-ios`: `Shared/Auth/EmpireSession.swift`, `Shared/Design/SettingsScreen.swift`). The public text uses
+impersonal statements, with “Sie” or “you” where the reader has to act, as in the rights section (owner, 2026-10-27).
 
 The Aresium app and aresium.de, including its demo and contact form, use the policy at
 [aresium.de/privacy](https://aresium.de/privacy) and [aresium.de/datenschutz](https://aresium.de/datenschutz) since
@@ -83,11 +84,11 @@ Stammdaten → AV-Vertrag).
 | **How long** | Until the account is deleted. Unapproved sign-ups stay until the owner approves or deletes them (no automatic clean-up). |
 | **Emails** (Resend) | Confirmation link, password reset, "login from a new location" alert (PocketBase built-in), "approved" mail to the person. The superusers receive approval requests after email confirmation and when approved accounts request more services (`pb_hooks/accounts.pb.js`). Notices include the account email, optional name, requested services and language. |
 | **Notifications** (push service, since 2026-10-25) | To the account itself: that its apps are ready (none to the owner about other accounts: he gets sign-ups and requests by email, 2026-10-26) (`pb_hooks/lib/push.js`). Through Apple once the APNs key exists (push service below). |
-| **Logs** | PocketBase's request log: time, method, request URI, status, user agent and referrer, among other request metadata. Settings → Logs on the server: `maxDays` 5, `logIP` false since 2026-12-07 (true from 2026-10-24), `logAuthId` false. These disable the dedicated IP and authenticated account ID fields. The IP (Caddy's `X-Forwarded-For`, `trustedProxy` in the first migration) is still used in memory for rate limits. The log database is backed up as `accounts/auxiliary.db`. |
+| **Logs** | PocketBase's request log: time, method, request URI, status, user agent and referrer, among other request metadata. Settings → Logs on the server: `maxDays` 5, `logIP` false since 2026-12-07 (true from 2026-10-24), `logAuthId` false. These disable the dedicated IP and authenticated account ID fields. Account IDs can still appear in request URIs and error entries (`webauth/server.py`, `pb_hooks/lib/push.js`, `pb_hooks/accounts.pb.js`). The IP (Caddy's `X-Forwarded-For`, `trustedProxy` in the first migration) is still used in memory for rate limits. The log database is backed up as `accounts/auxiliary.db`. |
 | **New-location alerts** | `_authOrigins` rows: `collectionRef`, `recordRef` (the account), `fingerprint`, `created`, `updated`. PocketBase 0.40.6 (`apis/record_helpers.go`, `authAlert`): `fingerprint = MD5(ip + userAgent)`, the user agent cut to 200 characters; no plain IP is stored. Made or refreshed at each login (password, OTP, OAuth2; not at a token refresh); at most 5 per account (`maxAuthOrigins`, the oldest go); deleted when the password changes or the account is deleted (`core/auth_origin_model.go`). A login with a new fingerprint (not the first login) emails the person the time, IP and user agent. |
 | **Admins** | See the email, name, creation time, requested apps and whether the email is confirmed of accounts waiting for approval and of approved accounts that asked for another app, to decide them (`admin-visibility.pb.js`, hub `GET /api/empire/approvals`). |
-| **Basis** | Account and login: Art. 6(1)(b) GDPR. Logs, rate limits, alerts: Art. 6(1)(f) (security). |
-| **Deleting** | Apps using the Empire login: Settings → Account → Delete Ares account. The account server queues deletion jobs for Arestemis and push and keeps the job records with the account ID and outcome (`pb_hooks/lib/deletions.js`). An admin account cannot be deleted this way. |
+| **Basis** | Account and login: Art. 6(1)(b) GDPR. Logs, rate limits and alerts: Art. 6(1)(f) (security). Deletion records: Art. 6(1)(f) (carrying out deletions reliably and documenting their outcome). |
+| **Deleting** | Apps using the Empire login: Settings → Account → Delete Ares account. The account server queues deletion jobs for Arestemis and push and keeps the job records with the account ID and outcome. Those records remain after account deletion with no fixed retention period or automatic cleanup (`pb_hooks/lib/deletions.js`). An admin account cannot be deleted this way. |
 
 ### Hub (`www.ares-empire.de`, `webauth/server.py`)
 
@@ -102,8 +103,9 @@ Stammdaten → AV-Vertrag).
   token for the live lines, cached 60 s per account in memory, only for the provinces the account has.
 - `POST /api/empire/request` (the "+", 2026-10-25): writes the account's own `requested` on the account server with
   the account's token; the hub keeps nothing.
-- The intro records a flag in the browser's session storage (`empire-intro-seen`, `web/app/boot.jsx`). The contact
-  pages' local storage is described under Website contact forms.
+- The intro records a flag in the browser's session storage (`empire-intro-seen`, `web/app/boot.jsx`) to avoid
+  replaying in the same session (§ 25(2) no. 2 TDDDG). The contact pages' local storage is described under Website
+  contact forms.
 - **No third parties in the browser** (since 2026-10-25): the fonts (`web/fonts/`, `fonts.css`) and the scripts
   (React, Babel, Lucide in `web/vendor/`, byte-identical to unpkg, hashes in its README) are served by the hub itself;
   the same on aresium.de and arestoteles.de. Before that, every visitor's browser sent its IP to Google Fonts and
