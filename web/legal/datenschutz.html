@@ -1,58 +1,71 @@
 <h1>Datenschutzerklärung</h1>
-<p class="stand">Stand: 7. Dezember 2026</p>
+<p class="stand">Stand: 10. Dezember 2026</p>
 
-<p>Diese Datenschutzerklärung informiert über die Verarbeitung personenbezogener Daten bei der Nutzung der Websites
-www.ares-empire.de, aresium.de und arestemis.de (die Demo von Arestemis), der Demo-Seiten der Ares-Apps, des Kontoservers auth.ares-empire.de und der
-iPhone-Apps von Ares Empire.</p>
+<p>Diese Datenschutzerklärung informiert über die Verarbeitung personenbezogener Daten bei der Nutzung des Hubs
+unter www.ares-empire.de und seiner Demo, der Arestemis-Demo unter arestemis.de, des Kontoservers auth.ares-empire.de
+und der in Abschnitt 6 beschriebenen iPhone-Apps.</p>
 
 <h2>1. Verantwortlicher</h2>
 <p>Verantwortlicher im Sinne von Art. 4 Nr. 7 der Datenschutz-Grundverordnung (DSGVO) ist:</p>
 <address class="address">{{OWNER_NAME}}<br />{{OWNER_STREET}}<br />{{OWNER_CITY}}<br />E-Mail: <a href="mailto:{{OWNER_EMAIL}}">{{OWNER_EMAIL}}</a></address>
 
-<h2>2. Hosting und Server-Logdateien</h2>
-<p>Die Websites, der Kontoserver und die Server-Dienste der Apps werden auf einem Server der netcup GmbH, Karlsruhe, in
-Deutschland betrieben. Bei jedem Aufruf einer Website und bei jeder Anfrage einer App werden folgende Daten
-verarbeitet:</p>
-<ul>
-  <li>IP-Adresse des anfragenden Geräts,</li>
-  <li>Datum und Uhrzeit der Anfrage,</li>
-  <li>aufgerufene Adresse (URL) und Statuscode der Antwort,</li>
-  <li>beim Kontoserver zusätzlich die Browser-Kennung (User-Agent) und die zuvor besuchte Seite (Referrer).</li>
-</ul>
-<p>Die Daten werden in Logdateien gespeichert; das Anfrageprotokoll des Kontoservers enthält seit dem 7. Dezember 2026
-keine IP-Adresse mehr. Das Anfrageprotokoll des Kontoservers wird nach 5 Tagen gelöscht, die
-übrigen Logdateien des Servers nach 14 Tagen. Die Demo-Seiten zeigen erfundene Beispieldaten und speichern nichts über
-Sie.</p>
-<p>Zweck der Verarbeitung ist die Bereitstellung der Websites und der Dienste, die Sicherheit der Systeme, die
-Fehleranalyse und die Abwehr von Missbrauch, etwa durch die Begrenzung von Anmeldeversuchen. Rechtsgrundlage ist
-Art. 6 Abs. 1 lit. f DSGVO; das berechtigte Interesse liegt in den genannten Zwecken.</p>
+<h2>2. Hosting und Serverprotokolle</h2>
+<p>Der Hub, die Arestemis-Demo, der Kontoserver und die Server-Dienste der Apps werden auf einem Server der netcup
+GmbH, Karlsruhe, in Deutschland betrieben. Bei der Bearbeitung von Anfragen verarbeiten die Dienste die IP-Adresse
+des anfragenden Geräts, Datum und Uhrzeit, die aufgerufene Adresse und den Statuscode der Antwort. Der Kontoserver
+verwendet die IP-Adresse im Arbeitsspeicher, um etwa Anmeldeversuche und Kontaktanfragen zu begrenzen.</p>
+<p>Der Hub und der Push-Dienst protokollieren Uhrzeit, Anfragezeile und Statuscode zusammen mit der Adresse des
+Proxys im Systemjournal. Der Push-Dienst kann bei der Registrierung, Entfernung und Zustellung auch ein gekürztes
+Geräte-Token protokollieren. Die übrigen Server-Dienste der Apps können Uhrzeit, Anfragemethode, Pfad, Statuscode
+und Client-Adresse protokollieren. Diese kann die IP-Adresse des anfragenden Geräts sein. Der Webserver (Caddy)
+kann bei Fehlern Angaben zur Anfrage einschließlich der IP-Adresse protokollieren. Die Protokolle dieser Dienste
+werden im Systemjournal geführt. Dort ist eine Aufbewahrung von 14 Tagen eingestellt.</p>
+<p>Der Kontoserver führt ein eigenes Anfrageprotokoll mit Uhrzeit, Anfragemethode und aufgerufener Adresse,
+Statuscode, Browser-Kennung (User-Agent) und verweisender Seite (Referrer). Aufgerufene Adressen können
+Kontokennungen enthalten. Auch Fehlereinträge können ein Konto identifizieren. Das separate Protokollfeld für
+die Kennung des angemeldeten Kontos ist abgeschaltet. Seit dem 7. Dezember 2026 wird die Client-IP-Adresse nicht
+mehr protokolliert. Das laufende Protokoll wird 5 Tage aufbewahrt.
+Die Protokolldatenbank des Kontoservers ist in den in Abschnitt 9 beschriebenen Sicherungen enthalten.
+Die Demos zeigen erfundene Beispieldaten.
+Eingaben in den Demos bleiben im Browser.</p>
+<p>Zwecke sind die Bereitstellung der Websites und Dienste, die Sicherheit der Systeme, die Fehleranalyse und der
+Schutz vor Missbrauch. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse liegt in diesen
+Zwecken.</p>
 
-<h2>3. Cookies</h2>
-<p>Nach der Anmeldung auf der Website wird ein Cookie (<code>empire_session</code>) gesetzt, das das Anmelde-Token
-enthält. Es ist technisch erforderlich, um angemeldet zu bleiben, gilt 30 Tage und wird bei der Abmeldung gelöscht.
-Rechtsgrundlage sind § 25 Abs. 2 Nr. 2 TDDDG und Art. 6 Abs. 1 lit. b DSGVO. Weitere Cookies sowie Analyse- oder
-Tracking-Dienste werden nicht eingesetzt.</p>
-<p>Wird auf aresium.de oder auf den Kontaktseiten von www.ares-empire.de eine helle oder dunkle Darstellung gewählt,
-wird diese Wahl im lokalen Speicher des Browsers (localStorage) gespeichert, damit der nächste Besuch in ihr öffnet.
-Sie wird nicht übertragen und lässt sich mit den Website-Daten des Browsers löschen. Rechtsgrundlage ist § 25 Abs. 2
-Nr. 2 TDDDG.</p>
+<h2>3. Cookies und Speicherung im Browser</h2>
+<p>Nach der Anmeldung auf www.ares-empire.de wird ein Cookie (<code>empire_session</code>) mit dem Anmelde-Token
+gesetzt. Es ist technisch erforderlich, um angemeldet zu bleiben, gilt 30 Tage und wird bei der Abmeldung gelöscht.
+Rechtsgrundlage sind § 25 Abs. 2 Nr. 2 TDDDG und Art. 6 Abs. 1 lit. b DSGVO. Der Hub setzt keine Analyse- oder
+Tracking-Dienste ein.</p>
+<p>Die Wahl zwischen heller und dunkler Darstellung über den Schalter auf den Kontaktseiten des Hubs wird im lokalen
+Speicher des Browsers (localStorage) gespeichert. Enthält ein Link eine Einstellung zur Darstellung in seiner
+Adresse, verwendet die Seite diese für den Besuch. Rechtsgrundlage für das Speichern der gewählten Darstellung
+ist § 25 Abs. 2 Nr. 2 TDDDG.</p>
+<p>Der Hub verwendet außerdem den Sitzungsspeicher des Browsers (sessionStorage), damit die Einführung in
+derselben Browser-Sitzung nur einmal abgespielt wird. Rechtsgrundlage ist § 25 Abs. 2 Nr. 2 TDDDG. Gespeicherte
+Einstellungen lassen sich mit den Website-Daten des Browsers löschen.</p>
 
 <h2>4. Kontaktformulare und E-Mail</h2>
-<p>Bei Nutzung eines der Kontaktformulare auf www.ares-empire.de (darunter <a href="/kontakt?look=dark">www.ares-empire.de/kontakt</a>)
-oder auf aresium.de (<a href="https://aresium.de/kontakt?look=dark">aresium.de/kontakt</a>) werden die E-Mail-Adresse, die
-Nachricht, der Name (sofern angegeben), das gewählte Thema (etwa eine Anfrage nach einer App), die Sprache der Seite und
-der Zeitpunkt der Nachricht verarbeitet. Die Nachricht wird auf dem Kontoserver gespeichert und per E-Mail an den
-Verantwortlichen weitergeleitet; die angegebene E-Mail-Adresse dient als Antwortadresse und bei einer Anfrage nach einer
-App für den Versand des Links zur Installation. Anhand der IP-Adresse wird die Zahl der Nachrichten je
-Absender begrenzt (Abschnitt 2). Bei einer Kontaktaufnahme per E-Mail werden die übermittelten Daten entsprechend
-verarbeitet.</p>
-<p>Zweck ist die Bearbeitung und Beantwortung der Anfrage. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; betrifft
-die Anfrage ein Benutzerkonto oder die Nutzung der Dienste, Art. 6 Abs. 1 lit. b DSGVO. Die Nachrichten werden
-12 Monate nach Abschluss der Anfrage gelöscht.</p>
+<p>Bei Nutzung der Kontaktformulare des Hubs (<a href="/kontakt?look=dark">www.ares-empire.de/kontakt</a> und
+<a href="/arestemis/kontakt?look=dark">www.ares-empire.de/arestemis/kontakt</a>) werden E-Mail-Adresse, Nachricht,
+Name (sofern angegeben), die betreffende App oder der betreffende Dienst, das gewählte Thema, die Seitensprache und
+der Zeitpunkt der Nachricht verarbeitet. Die Nachricht wird auf dem Kontoserver gespeichert und kann dort vom
+Verantwortlichen gelesen werden. Bis zu 30 Einsendungen pro Tag (UTC) werden per E-Mail weitergeleitet. Diese
+Grenze gilt gemeinsam für diese Kontaktformulare und die übrigen öffentlichen Support-Einsendungen an den Kontoserver.
+Die E-Mail-Adresse dient zur Antwort und bei einer Anfrage nach einer App zum Versand des Installationslinks.
+Der Kontoserver begrenzt anhand der IP-Adresse die Zahl der Einsendungen je Absender (Abschnitt 2). Bei Anfragen
+direkt per E-Mail verarbeitet der Verantwortliche die übermittelten Daten zur Bearbeitung und Beantwortung.</p>
+<p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse liegt in der Bearbeitung und
+Beantwortung der Anfragen. Bei Anfragen zu einem Benutzerkonto oder zur Nutzung der Dienste ist Art. 6 Abs. 1
+lit. b DSGVO die Rechtsgrundlage. Eine Nachricht aus einem Kontaktformular bleibt auf dem Kontoserver, bis der
+Verantwortliche die Anfrage als erledigt markiert. 12 Monate nach diesem Datum löscht der Kontoserver die
+Nachricht automatisch. Kopien im Postfach des Verantwortlichen und direkt per E-Mail eingegangene Anfragen werden
+12 Monate nach Abschluss der Anfrage von Hand gelöscht. Die Aufbewahrung weitergeleiteter E-Mails bei Resend
+ist in Abschnitt 7 beschrieben.</p>
 
 <h2>5. Benutzerkonto</h2>
-<p>Für den Zugang zu den Diensten von Ares Empire ist ein Benutzerkonto erforderlich; Aresium kann ohne Benutzerkonto
-genutzt werden (Abschnitt 6). Für ein Benutzerkonto werden folgende Daten verarbeitet:</p>
+<p>Für die Anmeldung am Hub und in den Apps, die die Anmeldung von Ares Empire nutzen (Abschnitt 6), ist ein
+Benutzerkonto erforderlich. Für ein Benutzerkonto werden folgende Daten verarbeitet:</p>
 <ul>
   <li>E-Mail-Adresse und Passwort (gespeichert wird nur ein Hashwert des Passworts),</li>
   <li>ein Name, sofern angegeben,</li>
@@ -60,92 +73,68 @@ genutzt werden (Abschnitt 6). Für ein Benutzerkonto werden folgende Daten verar
     Dienste und die Sprache für E-Mails (Deutsch oder Englisch),</li>
   <li>die Zeitpunkte der Erstellung und Änderung.</li>
 </ul>
-<p>Ein Konto kann auf der Website oder in jeder der iPhone-Apps erstellt werden. Nach der Registrierung wird ein
-Bestätigungslink an die angegebene E-Mail-Adresse gesendet. Jedes Konto und jede Anfrage nach Zugang zu einem
-weiteren Dienst wird vom Verantwortlichen geprüft und freigegeben; hierzu erhält der Verantwortliche eine
-Benachrichtigung mit der E-Mail-Adresse, den angefragten Diensten und der Sprache des Kontos. Nach der Freigabe und
-zum Zurücksetzen des Passworts werden weitere E-Mails versendet.</p>
-<p>Zweck ist die Bereitstellung des Zugangs zu den Diensten und die Verwaltung der Zugriffsrechte. Rechtsgrundlage ist
-Art. 6 Abs. 1 lit. b DSGVO.</p>
+<p>Ein Konto kann am Hub oder in einer App erstellt werden, die die Anmeldung von Ares Empire nutzt. Nach der
+Registrierung wird ein Bestätigungslink an die angegebene E-Mail-Adresse gesendet. Der Verantwortliche prüft
+Benutzerkonten und Anfragen nach Zugang zu weiteren Diensten. Er erhält eine Benachrichtigung, sobald bei einem
+neuen Konto die E-Mail-Adresse bestätigt ist und die Freigabe aussteht oder ein freigegebenes Konto Zugang zu
+einem weiteren Dienst anfragt. Diese Benachrichtigungen enthalten die E-Mail-Adresse, den Namen (sofern angegeben),
+die angefragten Dienste und die Sprache des Kontos. Bei Anfragen nach weiteren Diensten werden auch die bereits
+freigeschalteten Dienste genannt. Nach der Freigabe und zum Zurücksetzen des Passworts werden weitere E-Mails
+versendet.</p>
+<p>Wird ein Dienst aus dem Hub über die gemeinsame Anmeldung geöffnet, übermittelt der Hub das Anmelde-Token an
+diesen Dienst.</p>
+<p>Zweck ist die Bereitstellung des Zugangs zu den Diensten und die Verwaltung der Zugriffsrechte. Rechtsgrundlage
+ist Art. 6 Abs. 1 lit. b DSGVO.</p>
+
 <h3>Hinweise auf Anmeldungen von neuen Geräten</h3>
 <p>Zum Schutz des Kontos speichert der Kontoserver für die letzten fünf Geräte oder Browser, mit denen eine Anmeldung
 erfolgt ist, jeweils einen Hashwert (MD5) aus IP-Adresse und Browser-Kennung (User-Agent) sowie die Zeitpunkte der
-ersten und letzten Verwendung; die IP-Adresse selbst wird dabei nicht gespeichert. Bei einer Anmeldung von einem
-neuen Gerät wird eine E-Mail mit Zeitpunkt, IP-Adresse und Browser der Anmeldung an die E-Mail-Adresse des Kontos
-gesendet. Die Hashwerte werden bei einer Änderung des Passworts und mit dem Konto gelöscht. Rechtsgrundlage ist
-Art. 6 Abs. 1 lit. f DSGVO; das berechtigte Interesse liegt im Schutz vor unbefugtem Zugriff.</p>
+ersten und letzten Verwendung. Wird nach der ersten Anmeldung ein neuer solcher Hashwert erkannt, wird eine E-Mail
+mit Zeitpunkt, IP-Adresse und Browser der Anmeldung an die E-Mail-Adresse des Kontos gesendet. Die Hashwerte
+werden bei einer Änderung des Passworts und mit dem Konto gelöscht. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO.
+Das berechtigte Interesse liegt im Schutz vor unbefugtem Zugriff.</p>
 <h3>Speicherdauer und Löschung</h3>
 <p>Die Kontodaten werden bis zur Löschung des Kontos gespeichert, nicht freigegebene Konten bis zur Freigabe oder
-Ablehnung. Das Konto kann jederzeit in jeder der iPhone-Apps (Einstellungen → Konto) gelöscht werden; die Löschung
-kann auch per E-Mail an <a href="mailto:{{OWNER_EMAIL}}">{{OWNER_EMAIL}}</a> verlangt werden. Dabei werden
-das Konto und alle zugehörigen Daten in allen Diensten gelöscht. Ebenso kann der Zugang zu einer einzelnen App
-beendet werden; die Daten dieser App werden dabei gelöscht, das Konto bleibt bestehen.</p>
+Ablehnung. Das Konto kann in den Apps gelöscht werden, die die Anmeldung von Ares Empire nutzen (Einstellungen →
+Konto). Die Löschung kann auch per E-Mail an <a href="mailto:{{OWNER_EMAIL}}">{{OWNER_EMAIL}}</a> verlangt werden.
+Mit dem Konto werden auch seine Daten in den Diensten gelöscht, vorbehaltlich der in den Abschnitten 2, 6, 7 und 9
+beschriebenen Aufbewahrung. Der Zugang zu einer einzelnen App kann auch beendet werden, während das Konto bestehen
+bleibt.</p>
+<p>Der Kontoserver bewahrt die Löschdatensätze mit Kontokennung und Auftragsstatus auch nach der Löschung des
+Kontos auf. Für diese Datensätze gibt es keine feste Aufbewahrungsfrist und keine automatische Löschung.
+Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse besteht darin, Löschungen zuverlässig
+auszuführen und ihr Ergebnis zu dokumentieren.</p>
 
 <h2>6. iPhone-Apps</h2>
 <h3>Anmeldung</h3>
-<p>Die Apps verwenden das Benutzerkonto nach Abschnitt 5. Bei der Anmeldung werden E-Mail-Adresse und Passwort an den
-Kontoserver übermittelt. Das Anmelde-Token wird im Schlüsselbund des iPhones gespeichert, gemeinsam für die Apps von
-Ares Empire auf diesem Gerät, und bei der Abmeldung gelöscht. Diese Speicherung ist für die Nutzung unbedingt
-erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG); Rechtsgrundlage der Verarbeitung ist Art. 6 Abs. 1 lit. b DSGVO.</p>
+<p>Für die Anmeldung mit Ares Empire in den Apps wird das Benutzerkonto nach Abschnitt 5 verwendet. Bei der
+Anmeldung werden E-Mail-Adresse und Passwort an den Kontoserver übermittelt. Das Anmelde-Token wird gemeinsam
+für die Apps, die diese Anmeldung auf dem Gerät nutzen, im Schlüsselbund des iPhones gespeichert und bei der
+Abmeldung gelöscht. Diese Speicherung ist für die Nutzung dieser Apps unbedingt erforderlich (§ 25 Abs. 2 Nr. 2
+TDDDG). Rechtsgrundlage der Verarbeitung ist Art. 6 Abs. 1 lit. b DSGVO.</p>
 <h3>Kontakt und Support</h3>
-<p>Über „Kontakt &amp; Support“ gesendete Nachrichten werden mit Art der Nachricht, Text, App und App-Version,
-iOS-Version und Gerätetyp, Sprache und dem Benutzerkonto auf dem Kontoserver gespeichert und per E-Mail an den
-Verantwortlichen weitergeleitet; die E-Mail-Adresse des Kontos dient als Antwortadresse. Zweck und Rechtsgrundlage
-entsprechen Abschnitt 4. Die Nachrichten werden 12 Monate nach Abschluss der Anfrage gelöscht, spätestens mit dem
-Benutzerkonto.</p>
+<p>Zweck und Rechtsgrundlage für den App-Support entsprechen Abschnitt 4.</p>
+<p>Nachrichten angemeldeter Nutzer werden mit Art der Nachricht, Text, App und App-Version, iOS-Version und
+Gerätetyp, Sprache, Benutzerkonto und Zeitpunkt der Nachricht auf dem Kontoserver gespeichert. Der Kontoserver
+sendet sie per E-Mail an den Verantwortlichen. Die E-Mail-Adresse des Kontos dient als Antwortadresse. Der
+Verantwortliche löscht den Datensatz 12 Monate nach Abschluss der Anfrage von Hand. Wird das Konto vorher
+gelöscht, wird der Datensatz automatisch mitgelöscht. Die Kopie im Postfach wird wie in Abschnitt 4 beschrieben
+von Hand gelöscht.</p>
 <h3>Push-Mitteilungen</h3>
-<p>Wird der Empfang von Mitteilungen in iOS erlaubt, übermittelt die App das von Apple vergebene Geräte-Token zusammen
-mit dem Benutzerkonto, der App und deren Sprache an den Push-Dienst von Ares Empire. Die Mitteilungen werden über den
-Apple Push Notification Service zugestellt; Apple erhält dabei das Geräte-Token und den Inhalt der Mitteilung. Zur
-Fehleranalyse werden die letzten 200 versendeten Mitteilungen (Zeitpunkt, Benutzerkonto, Titel, Text, Link)
-gespeichert.</p>
+<p>Wird der Empfang von Mitteilungen in iOS für eine App erlaubt, die den Push-Dienst nutzt, übermittelt die App das
+von Apple vergebene Geräte-Token zusammen mit dem Benutzerkonto, der App, ihrer Sprache und der Push-Umgebung (Test-
+oder Produktivbetrieb) an den Push-Dienst von Ares Empire. Apple stellt die Mitteilungen über den Apple Push
+Notification Service zu und erhält dabei das Geräte-Token und den Inhalt der Mitteilung. Zur Fehleranalyse werden
+die letzten 200 Versanddatensätze mit Zeitpunkt, App, Empfängerkonto oder Empfängergruppe, Titel, Text, Link, Sprache
+und Zustellergebnis gespeichert.</p>
 <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO. Mitteilungen können jederzeit in den Einstellungen des iPhones
-abgeschaltet werden. Das Geräte-Token wird bei der Abmeldung, beim Entzug des Zugangs, bei einer Meldung als ungültig
-durch Apple und spätestens 60 Tage nach der letzten Registrierung durch die App gelöscht.</p>
+abgeschaltet werden. Die Geräteregistrierung wird bei der Abmeldung, beim Entzug des Zugangs, bei einer Meldung des
+Tokens als ungültig durch Apple oder bei der täglichen Bereinigung nach 60 Tagen ohne erneute Registrierung gelöscht.</p>
 <p>Die Apps enthalten keine Analyse-, Werbe- oder Tracking-Funktionen.</p>
 <h3>Aresium</h3>
-<p>Für aresium.de und die App Aresium gibt es außerdem eine eigene Datenschutzerklärung:
-<a href="https://aresium.de/datenschutz">aresium.de/datenschutz</a>.</p>
-<p>Aresium wertet Kontoumsätze aus, die als Datei aus dem Online-Banking einer Bank oder eines Zahlungsdienstes
-exportiert und in die App importiert werden. Die Dateien und die darin enthaltenen
-Angaben (Konto, Buchungs- und Wertstellungsdatum, Betrag, Buchungstext, Zahlungspartner und deren Kontoverbindung,
-Kontostand), die gewählten Kategorien, die Zuordnungen und die daraus gelernten Regeln werden ausschließlich auf dem
-iPhone verarbeitet und gespeichert. Die Zuordnung zu Kategorien erfolgt auf dem iPhone anhand einer in der App
-enthaltenen Liste bekannter Geschäfte und anhand von Korrekturen in der App.
-Diese Daten werden weder an die Server von Ares Empire noch an Dritte übermittelt; der Verantwortliche hat keinen
-Zugriff darauf.</p>
-<p>Belege (Kassenbons) können mit der Kamera aufgenommen oder aus der Fotomediathek ausgewählt werden. Das Foto wird
-auf dem iPhone mit der Texterkennung von iOS gelesen und danach verworfen; gespeichert werden nur der gelesene Text
-sowie Geschäft, Datum, Betrag, Währung und Zahlungsart, ebenfalls ausschließlich auf dem iPhone, wo ein Beleg mit der
-passenden Buchung verknüpft wird. Auch diese Daten werden weder an die Server von Ares Empire noch an Dritte
-übermittelt.</p>
-<p>Die Verarbeitung auf dem iPhone dient der Bereitstellung der Funktionen von Aresium (Art. 6 Abs. 1 lit. b DSGVO);
-die Speicherung auf dem iPhone ist hierfür unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG).</p>
-<p>Gelöscht werden die Daten über „Aresium-Daten auf diesem iPhone löschen“ in den Einstellungen
-der App, über „Code vergessen?“ bei gesperrter App und mit dem Entfernen der App vom iPhone. Für die Widgets werden die
-Summen des laufenden Monats in einem gemeinsamen Speicherbereich der Ares-Apps auf dem iPhone abgelegt und mit den
-übrigen Daten gelöscht; bei eingeschalteter Sperre werden dort keine Summen abgelegt.</p>
-<p>Über „Exportieren“ lassen sich die Daten als Datei sichern oder weitergeben und aus einem solchen Export
-wiederherstellen. Gerätesicherungen, etwa ein iCloud-Backup, können die Daten von Aresium enthalten; hierfür gelten
-die Bedingungen des jeweiligen Anbieters. Exportierte Dateien und Gerätesicherungen werden durch das Löschen in der App
-nicht gelöscht.</p>
-<p>Aresium kann mit Face ID und/oder einem eigenen sechsstelligen Code gesperrt werden. Face ID wird von iOS auf dem
-iPhone geprüft; die App erhält nur das Ergebnis. Der eigene Code wird ausschließlich als Hashwert im Schlüsselbund des
-iPhones gespeichert.</p>
-<p>Erkennt Aresium das Format einer Bankdatei nicht, kann das Format nach der Bestätigung freiwillig zusammen mit dem
-eingegebenen Namen der Bank gesendet werden, damit Aresium es künftig erkennt. Übermittelt werden nur die
-Spaltenüberschriften und ihre Bedeutung, das Trennzeichen, das Datums- und Zahlenformat, der Name der Bank sowie
-Version und Sprache der App, keine Umsätze, Beträge, Namen oder Kontonummern; ein Format, das solche Angaben zu
-enthalten scheint, wird weder gesendet noch angenommen. Ebenso kann der Name einer Bank, die Aresium noch nicht
-kennt, freiwillig gesendet werden; dabei werden nur der eingegebene Name sowie Version und Sprache der App
-übermittelt. Die Angaben werden auf dem Kontoserver gespeichert und per E-Mail an den Verantwortlichen
-weitergeleitet. Die IP-Adresse wird wie in Abschnitt 2 beschrieben verarbeitet und dient
-zusätzlich der Begrenzung der Zahl der Übermittlungen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; das
-berechtigte Interesse liegt in der Unterstützung weiterer Banken und Bankformate und im Schutz vor Missbrauch. Die
-Angaben werden gelöscht, sobald die Bank oder das Format in Aresium aufgenommen ist, spätestens nach 12 Monaten.</p>
-<p>Nachrichten über „Kontakt &amp; Support“ in Aresium werden wie Nachrichten über das Kontaktformular verarbeitet
-(Abschnitt 4); zusätzlich werden die Art der Nachricht, die App-Version und die iOS-Version
-übermittelt.</p>
+<p>Für die iPhone-App Aresium und die Website aresium.de gilt
+<a href="https://aresium.de/datenschutz?look=dark">die eigene Datenschutzerklärung von Aresium</a>.</p>
+
 <h3>Arestemis</h3>
 <p>Arestemis führt die in der App angelegten Suchen (Wohnungen, Dinge zum Kaufen, Preismonitore und beobachtete
 Webseiten) auf dem Server des Ares Empire aus und meldet neue passende Angebote. Dazu speichert der Server je
@@ -183,14 +172,16 @@ veraltete Anmeldung seine Suchen wieder startet.</p>
 <p>Personenbezogene Daten werden an folgende Empfänger übermittelt oder von diesen im Auftrag verarbeitet:</p>
 <ul>
   <li>netcup GmbH, Karlsruhe: Betrieb des Servers (Auftragsverarbeitung nach Art. 28 DSGVO),</li>
-  <li>Resend, Inc., USA: Versand der E-Mails (Bestätigung, Freigabe, Passwort, Anmeldehinweise, Weiterleitung von
-    Nachrichten, gesendeten Bankformaten und Banknamen),</li>
+  <li>Resend (Plus Five Five, Inc.), USA, für den Versand von Konto- und Support-E-Mails einschließlich der
+    Weiterleitung aus Kontaktformularen,</li>
   <li>IONOS SE, Montabaur: E-Mail-Postfach des Verantwortlichen,</li>
   <li>Apple Distribution International Ltd., Irland, und Apple Inc., USA: Zustellung von Push-Mitteilungen,</li>
   <li>Groq, Inc., USA: Prüfung von Angeboten und Schreiben von Texten mit Sprachmodellen in Arestemis (Abschnitt 6),</li>
   <li>Cloudflare, Inc., USA: Prüfung von Dingen zum Kaufen mit einem Sprachmodell in Arestemis, wenn Groq nicht antworten kann (Abschnitt 6),</li>
 </ul>
-<p>Eine Weitergabe an sonstige Dritte, ein Verkauf oder eine Nutzung zu Werbezwecken finden nicht statt.</p>
+<p>Resend bewahrt in den Tarifen Free, Pro und Scale eine Kopie der versendeten E-Mails einschließlich Inhalt und
+Adressen sowie die Zustellprotokolle 30 Tage auf.</p>
+<p>Personenbezogene Daten werden weder verkauft noch zu Werbezwecken genutzt.</p>
 
 <h2>8. Übermittlung in Drittländer</h2>
 <p>Resend verarbeitet Daten in den USA. Resend ist nach dem EU-US Data Privacy Framework zertifiziert, für das ein
@@ -201,12 +192,15 @@ Cloudflare ist nach dem EU-US Data Privacy Framework zertifiziert (Art. 45 DSGVO
 
 <h2>9. Speicherdauer</h2>
 <p>Personenbezogene Daten werden gelöscht, sobald sie für den jeweiligen Zweck nicht mehr erforderlich sind und keine
-gesetzlichen Aufbewahrungspflichten entgegenstehen. Die Fristen der einzelnen Verarbeitungen sind in den Abschnitten 2
-bis 6 genannt.</p>
-<p>Zur Wiederherstellung nach Fehlern oder Ausfällen werden die Daten der Dienste täglich gesichert. Die Sicherungen
-werden 7 Tage auf dem Server und verschlüsselt höchstens 6 Monate auf einem Rechner des Verantwortlichen aufbewahrt.
-Gelöschte Daten sind spätestens nach Ablauf dieser Fristen auch aus den Sicherungen entfernt. Rechtsgrundlage ist
-Art. 6 Abs. 1 lit. f DSGVO; das berechtigte Interesse ist die Sicherheit und Verfügbarkeit der Dienste.</p>
+gesetzlichen Aufbewahrungspflichten entgegenstehen. Die Fristen der einzelnen Verarbeitungen sind in den Abschnitten
+2 bis 7 genannt.</p>
+<p>Die nächtlichen Sicherungen dienen der Wiederherstellung der Dienste nach Fehlern oder Ausfällen und enthalten
+auch die Protokolldatenbank des Kontoservers. Sicherungen aus der Zeit vor dem Abschalten der IP-Protokollierung
+können noch IP-Adressen enthalten. Der Server behält die 7 neuesten Sicherungen. Auf einem Rechner des Verantwortlichen bleiben die 7
+neuesten Sicherungen sowie die jeweils neueste aus jeder der letzten 4 Wochen und aus jedem der letzten 6 Monate verschlüsselt
+gespeichert. Gelöschte Daten fallen mit der letzten Sicherung weg, die sie noch enthält, in der Regel nach etwa
+7 Tagen auf dem Server und etwa 6 Monaten auf dem Rechner des Verantwortlichen. Rechtsgrundlage ist Art. 6 Abs. 1
+lit. f DSGVO. Das berechtigte Interesse ist die Sicherheit und Verfügbarkeit der Dienste.</p>
 
 <h2>10. Ihre Rechte</h2>
 <p>Sie haben das Recht auf</p>
@@ -225,7 +219,5 @@ Verantwortlichen zuständig ist das Bayerische Landesamt für Datenschutzaufsich
 91522 Ansbach, <a href="https://www.lda.bayern.de">www.lda.bayern.de</a>.</p>
 
 <h2>11. Erforderlichkeit der Angaben und automatisierte Entscheidungen</h2>
-<p>Für die Registrierung ist eine E-Mail-Adresse erforderlich; ohne sie kann kein Konto angelegt werden. Für eine
-Antwort auf Nachrichten über die Kontaktformulare oder über „Kontakt &amp; Support“ in Aresium ist
-ebenfalls eine E-Mail-Adresse erforderlich. Eine automatisierte
-Entscheidungsfindung einschließlich Profiling (Art. 22 DSGVO) findet nicht statt.</p>
+<p>Für die Registrierung und das Absenden eines Kontaktformulars ist eine E-Mail-Adresse erforderlich.
+Eine automatisierte Entscheidungsfindung einschließlich Profiling (Art. 22 DSGVO) findet nicht statt.</p>

@@ -27,21 +27,28 @@ an owner email change: it validates the same file and writes only the email as `
 that variable. The installer restarts `empire-accounts`. Tests use temporary made-up files via `ARES_OWNER_FILE`;
 account rule tests use a made-up `ARES_OWNER_EMAIL`, never the real file.
 
-## What the public pages cover (owner, 2026-10-25)
+## What the public pages cover
 
-This file is the full internal inventory. The public policy covers only processing that concerns people other than
-the owner, as a normal, neutral German policy: impersonal statements ("Daten werden gespeichert", "die App fragt ab"), as few pronouns as possible, no "ich"/"du"; "Sie" only where the reader has to act, as in the rights section (owner, 2026-10-27); English the same:
-visiting the websites (server logs), Empire accounts (sign-up, approval,
-emails, login notices, logs), the website contact form, and in the apps only login, contact & support and push
-registration; recipients, third-country transfers, storage periods, rights, BayLDA. Provinces that hold only the owner's
-data (Arestemis, Aresus, Arestoteles, Aresync; checked 2026-10-25: the account server has only the owner's two accounts
-with a province service) are documented below and named nowhere in the public pages. Aresium is named for other
-people's use (phone mode, section 6 → "Aresium"); the owner's own server data stays out of the public pages.
+This file is the full internal inventory. The hub's policy covers www.ares-empire.de and its demo, the Arestemis
+demo at arestemis.de, Empire accounts and the shared account server, the hub's contact forms, and app processing
+that concerns people other than the owner, including signed-in support, push and Arestemis searches. Services that
+hold only the owner's data (Aresus, Arestoteles, Aresync and Arestia) are documented here and omitted by name from
+the public pages (owner, 2026-10-25). Shared processing that affects other people is described generically.
+The apps Ares Empire, Arestemis, Aresus, Arestoteles and Arestia link the hub's pages from Settings
+(`empire-ios`: `Shared/Auth/EmpireSession.swift`, `Shared/Design/SettingsScreen.swift`). The public text uses
+impersonal statements, with “Sie” or “you” where the reader has to act, as in the rights section (owner, 2026-10-27).
+
+The Aresium app and aresium.de, including its demo and contact form, use the policy at
+[aresium.de/privacy](https://aresium.de/privacy) and [aresium.de/datenschutz](https://aresium.de/datenschutz) since
+Aresium PR9 (2026-12-09; app and App Store links from version 1.1). That policy describes Aresium's use of the shared
+account server and links back to the hub for the Empire account itself. The hub's section 6 points to Aresium's policy
+in the matching language. Bank formats, bank requests and Aresium contact submissions still reach the shared account
+server and are recorded below.
 
 **Rule:** when a province is opened to other accounts (its service given to anyone but the owner, or `open` in the hub
-catalog), its section is added to the public policy, in German and English, **before** that happens; if it brings a new
-kind of data (beyond the categories below), the AV contract with netcup is updated too (customer panel → Stammdaten →
-AV-Vertrag).
+catalog), document the processing in the policy covering that service, in German and English, **before** that happens.
+If it brings a new kind of data (beyond the categories below), update the AV contract with netcup too (customer panel →
+Stammdaten → AV-Vertrag).
 
 ## Facts that hold everywhere
 
@@ -59,9 +66,9 @@ AV-Vertrag).
   the owner's own Aresium data on the server is his private data, not processed for anyone else. No device location.
 - **DNS:** Hetzner (lead). Hetzner answers name lookups for our domains; it receives no account data.
 - **No tracking** in the apps: no analytics, ads, crash-reporting or other third-party SDKs (lead; the Xcode projects
-  have no packages). The websites set one cookie, the login (`empire_session`), and nothing for analytics.
+  have no packages). The hub sets `empire_session`; aresium.de sets its own `aresium_session` (described in Aresium's policy).
 - **Logins:** PocketBase tokens last 30 days (`1792774800_login_30_days.js`). Website: the `empire_session` cookie
-  (HttpOnly, Secure, SameSite=Lax). Apps: one Keychain item shared by the Empire apps, readable only while the phone
+  (HttpOnly, Secure, SameSite=Lax). Apps: one Keychain item shared by the apps using the Empire login, readable only while the phone
   is unlocked, never synced off the device (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`). Services keep a 60 s
   cache keyed by the token's SHA-256, never the token.
 - **Home-front SSH:** The owner's own SSH connections are logged with source IP addresses in the server journal for 14 days.
@@ -75,25 +82,30 @@ AV-Vertrag).
 | **Data** | Email, password (PocketBase stores only a hash), `name` (optional; the apps' sign-up asks for it, the website's does not), `verified`, `approved`, `services`, `requested` (the apps an account asked for and does not have yet), `language` (`en`/`de`, for later emails), `admin`, created/updated. The saved hub ring (`ring`) was dropped on 2026-10-25 with what it held (migration `1793400000_drop_ring.js`): the ring is now the account's `services`. |
 | **Where** | `/var/lib/empire-accounts/pb_data` (SQLite). |
 | **How long** | Until the account is deleted. Unapproved sign-ups stay until the owner approves or deletes them (no automatic clean-up). |
-| **Emails** (Resend) | Confirmation link, password reset, "login from a new location" alert (PocketBase built-in), "approved" mail to the person; to the superusers an approval request naming the new account's email (`pb_hooks/accounts.pb.js`). |
+| **Emails** (Resend) | Confirmation link, password reset, "login from a new location" alert (PocketBase built-in), "approved" mail to the person. The superusers receive approval requests after email confirmation and when approved accounts request more services (`pb_hooks/accounts.pb.js`). Notices include the account email, optional name, requested services and language. |
 | **Notifications** (push service, since 2026-10-25) | To the account itself: that its apps are ready (none to the owner about other accounts: he gets sign-ups and requests by email, 2026-10-26) (`pb_hooks/lib/push.js`). Through Apple once the APNs key exists (push service below). |
-| **Logs** | PocketBase's request log, without the visitor's IP. Settings → Logs on the server: `maxDays` 5, `logIP` false since 2026-12-07 (owner: store no IPs; true from 2026-10-24), `logAuthId` false, so 5 days, without IP and account. The IP (Caddy's `X-Forwarded-For`, `trustedProxy` in the first migration) is still read in memory for the rate limits. |
+| **Logs** | PocketBase's request log: time, method, request URI, status, user agent and referrer, among other request metadata. Settings → Logs on the server: `maxDays` 5, `logIP` false since 2026-12-07 (true from 2026-10-24), `logAuthId` false. These disable the dedicated IP and authenticated account ID fields. Account IDs can still appear in request URIs and error entries (`webauth/server.py`, `pb_hooks/lib/push.js`, `pb_hooks/accounts.pb.js`). The IP (Caddy's `X-Forwarded-For`, `trustedProxy` in the first migration) is still used in memory for rate limits. The log database is backed up as `accounts/auxiliary.db`. |
 | **New-location alerts** | `_authOrigins` rows: `collectionRef`, `recordRef` (the account), `fingerprint`, `created`, `updated`. PocketBase 0.40.6 (`apis/record_helpers.go`, `authAlert`): `fingerprint = MD5(ip + userAgent)`, the user agent cut to 200 characters; no plain IP is stored. Made or refreshed at each login (password, OTP, OAuth2; not at a token refresh); at most 5 per account (`maxAuthOrigins`, the oldest go); deleted when the password changes or the account is deleted (`core/auth_origin_model.go`). A login with a new fingerprint (not the first login) emails the person the time, IP and user agent. |
 | **Admins** | See the email, name, creation time, requested apps and whether the email is confirmed of accounts waiting for approval and of approved accounts that asked for another app, to decide them (`admin-visibility.pb.js`, hub `GET /api/empire/approvals`). |
-| **Basis** | Account and login: Art. 6(1)(b) GDPR. Logs, rate limits, alerts: Art. 6(1)(f) (security). |
-| **Deleting** | Every app: Settings → Account → Delete Ares account (since 2026-10-25); it reaches every service with per-account data (`deletions` jobs). An admin account cannot be deleted this way. |
+| **Basis** | Account and login: Art. 6(1)(b) GDPR. Logs, rate limits and alerts: Art. 6(1)(f) (security). Deletion records: Art. 6(1)(f) (carrying out deletions reliably and documenting their outcome). |
+| **Deleting** | Apps using the Empire login: Settings → Account → Delete Ares account. The account server queues deletion jobs for Arestemis and push and keeps the job records with the account ID and outcome. Those records remain after account deletion with no fixed retention period or automatic cleanup (`pb_hooks/lib/deletions.js`). An admin account cannot be deleted this way. |
 
 ### Hub (`www.ares-empire.de`, `webauth/server.py`)
 
 - Login, sign-up and reset forms pass email and password to PocketBase on localhost with the visitor's IP (for
-  PocketBase's rate limit). The hub stores nothing itself.
+  PocketBase's rate limit). Account records are stored in PocketBase.
 - Its log lines (journald) hold the request line and Caddy's address, **not** the visitor's IP (`address_string()`
   is the proxy). Since 2026-10-25 also: the traceback of an unexpected API error (method and path; no IP, token or
-  body), and short notes when `state.json` entries are skipped or the pending count is unavailable.
+  body), and short notes when `state.json` entries are skipped or the pending count is unavailable. The system
+  journal is configured for 14 days (`deploy/journald/retention.conf`). Caddy can record request details on errors.
+  Its live site config is maintained on the server.
 - `GET /api/empire` (website and Empire app): asks Aresium's `/api/pulse` and Aresus's overview with the visitor's
   token for the live lines, cached 60 s per account in memory, only for the provinces the account has.
 - `POST /api/empire/request` (the "+", 2026-10-25): writes the account's own `requested` on the account server with
   the account's token; the hub keeps nothing.
+- The intro records a flag in the browser's session storage (`empire-intro-seen`, `web/app/boot.jsx`) to avoid
+  replaying in the same session (§ 25(2) no. 2 TDDDG). The contact pages' local storage is described under Website
+  contact forms.
 - **No third parties in the browser** (since 2026-10-25): the fonts (`web/fonts/`, `fonts.css`) and the scripts
   (React, Babel, Lucide in `web/vendor/`, byte-identical to unpkg, hashes in its README) are served by the hub itself;
   the same on aresium.de and arestoteles.de. Before that, every visitor's browser sent its IP to Google Fonts and
@@ -108,7 +120,7 @@ AV-Vertrag).
 | **Where** | `/var/lib/empire-push/push.db`. |
 | **How long** | Device: until logout, losing the app's service, Apple calling the token stale, or 60 days without re-registration (daily clean-up). Outbox: last 200 rows. |
 | **Recipient** | Apple Push Notification service (title, body, link of each notification, the device token) once the APNs key exists; until then a dry run that sends nothing. Apple: for the EU, Apple Distribution International Ltd. (Ireland); its privacy policy says transfers from the EU to the US run under Standard Contractual Clauses (checked 2026-10-24; Apple was not found on the DPF list, whose search needs JavaScript). |
-| **Logs** | Device tokens only as their first 6 characters; no visitor IP (proxy address). |
+| **Logs** | Request line and status with the proxy address. Device tokens only as their first 6 characters in registration, removal and delivery diagnostics. System journal, configured for 14 days. |
 | **Basis** | Art. 6(1)(b); the iOS permission decides whether the phone shows them. |
 
 ### Arestemis (`arestemis.service`, `~/Arestemis`)
@@ -118,7 +130,7 @@ AV-Vertrag).
 | **Data** | Per account: hunts (since 2026-11-01 several, up to 30, each with an optional name; a flat search: kinds, people, places, areas, sizes, rents, move-in dates, sublets, portals, the free "extras" text; a thing search (brief 116): the search words, words to leave out, price range and VB allowance, condition, pickup places and radius or shipping, private sellers only, sites, the extras text; a page watch (brief 130): the page address, the change to look for in the user's words, how often; a Preismonitor (brief 134): the product page's address, whether to keep its price history and the alarm's limit), active/paused and times; settings (`application_mode`, `own_text` ≤ 5000 chars, `about_me` ≤ 2000 chars, notification switches); matches (listing, state new/saved/applied/dismissed, the AI's reason and warnings, the contact name from a flat listing, the application text and how it was made, whether it was found when the hunt started, how far a VB price lies over the maximum); filtered-out listings with reasons. Listings themselves are public portal data (title, rent or price, size or condition, address, district or place and distance, description, photo link); a flat listing can name a landlord or flatmate. **For things no seller name is stored** (brief 116: `contact` stays empty, the facts hold only the listing's attributes); the description is stored and sent to the model as written, so a name a seller writes into it is kept like any public listing text (security sweep 2026-11-07). For a page watch (brief 130) the server keeps the page's latest readable text (to compare the next read with), the AI's one line on what the page says now, and for each found change the changed lines; pages are public, and a page could name someone the way any public page can. |
 | **"About you"** | Free text the AI uses ("22, Informatics at TUM, non-smoker"). The app's caption suggests gender and age (STATUS.md 05:27, because listings restrict on them). Nothing in it is required. |
 | **Where** | `data/arestemis.db` in `/root/Arestemis`. |
-| **How long** | Hunt, matches, rejected and seen rows: deleted with the hunt (`DELETE /hunts/{id}`, cascade). Asking-price records of thing searches (`item_price_records`, schema 26, Arestemis brief 254, 2026-11-07): per hunt only site, a hashed listing key, a hashed offer key, the EUR amount, fixed/negotiable and the first-seen time, no title, text, link or seller; 365 days, deleted with the hunt and the account, restarted when the search's words or limits change; public policy line added 2026-11-07. Rejected: 7 days. Listings no match needs: 30 days. Seen listing ids: 180 days. Settings: no delete route; they stay until the account is deleted, which today the owner does by hand on request (the policy promises it; to-do below). |
+| **How long** | Hunt, matches, rejected and seen rows: deleted with the hunt (`DELETE /hunts/{id}`, cascade). Asking-price records of thing searches (`item_price_records`, schema 26, Arestemis brief 254, 2026-11-07): per hunt only site, a hashed listing key, a hashed offer key, the EUR amount, fixed/negotiable and the first-seen time, no title, text, link or seller; 365 days, deleted with the hunt and the account, restarted when the search's words or limits change; public policy line added 2026-11-07. Rejected: 7 days. Listings no match needs: 30 days. Seen listing ids: 180 days. Settings are deleted with the account or when leaving Arestemis (`src/arestemis/api.py` and `src/arestemis/db.py`, `delete_account`). The access marker remains to prevent stale requests from restoring the searches. |
 | **Groq** (Groq, Inc., USA) | Each flat listing that passes the exact checks: the search, `about_me`, the listing (`types/flat/prompts.py` `verify_messages`). Each thing listing that passes them: the thing search and the listing, **without `about_me`** (`types/item/prompts.py`). Each page watch's read that changed the page: the watch's description, its last "now" line and the changed lines (at most about 6,000 characters); when a watch is saved or its address or description changes, the page's text (at most about 14,000 characters), **without `about_me`** (brief 130). AI applications: the listing, `own_text`, `about_me`, the contact name. "Describe it": the sentence typed (not stored by Arestemis). The spelling check (brief 177): a thing search's search words when it is saved, and a Preismonitor "Überall"'s product words when nothing fits (kept only in the server's memory for up to 24 hours). A page watch's first read also sends up to 12 of the page's own links (address and link text) whose words match the description (brief 177). Groq is not certified under the DPF; the safeguard is the Standard Contractual Clauses in Groq's customer data processing addendum, part of its terms (lead, 2026-10-24). The policy names no Groq retention period: Groq processes the data only to give the answer, under that addendum. |
 | **Cloudflare** (Cloudflare, Inc., USA; Workers AI) | Live since 2026-11-07 (`CLOUDFLARE_AI=live`, Arestemis brief 236). Only thing checks that Groq cannot answer (its free daily allowance used up, or Groq failing: error, network, unreadable answer): the thing search and the listing, **without `about_me`**, the same request as to Groq (`types/item/prompts.py`). Never flats, applications, page watches, prices, the spelling check or "describe it". Cloudflare's Workers AI data page: it does not use the content to train models and does not keep inputs or outputs after they are no longer needed (only metadata such as times and token counts). Cloudflare is certified under the EU-U.S. Data Privacy Framework, with Standard Contractual Clauses as the fallback; its data processing addendum is part of the Self-Serve Subscription Agreement without any step (Cloudflare GDPR page, checked 2026-11-07). The account is the owner's free account; no other Cloudflare service sees Arestemis data. |
 | **Telegram** | Only for the account in `TELEGRAM_FALLBACK_USER` (owner): a copy of each new match to his own chat, until push works. No other account's data. |
@@ -135,20 +147,16 @@ AV-Vertrag).
 | **Data** | About the owner's server and machines, not about app users: check results, incidents (30 days after resolved), uptime per day (14 days), server vitals, last deploy per repo (commit hash, subject, date), Aresync run reports per machine (machine name, OS, times, counts, log lines with repo names and commits, problems, alerts; 30 days). Machine tokens only as SHA-256. |
 | **Users** | Accounts with the `aresus` service (the owner decides). Their account and push data are covered above. |
 | **Telegram** | None since 2026-11-01: Aresync's alerts reach the owner as Aresus pushes (its Telegram copy retired). |
-| **Logs** | uvicorn access log with IP, without the query string, as Arestemis. |
+| **Logs** | uvicorn access log with client address, method, path (including query string when present) and status; system journal, configured for 14 days. Aresus uses uvicorn's default access logging (`src/aresus/main.py`). |
 
-### Demo pages (`aresium.de/demo`, `www.ares-empire.de/demo`; the owner, 2026-10-27)
+### Demo pages
 
-- Public pages without an account that show a made-up sample (Aresium: `app/dashboard.sample.json`, a seeded generated
-  account; the hub: `app/samples/empire.demo.json`, a made-up guest, `tools/empire_samples.py --web`). No real data,
-  nothing entered is sent or stored: Aresium's demo answers its own API requests in the browser and refuses every
-  change; the hub's demo runs its sample mode in memory. The real data and every API stay behind the login.
-- Processing: only the request itself (IP address, time, URL), as for any page; neither server writes an access log
-  (the hub's log lines carry Caddy's address, Aresium logs only errors), Caddy's error entries keep 14 days.
-- The public policy covers them since 2026-10-27 (owner: aresium.de and every demo page): its first sentence names
-  "the websites www.ares-empire.de and aresium.de, the demo pages of the Ares apps", section 2 says the demos show
-  made-up data and store nothing. A new demo page fits that sentence as long as it, too, stores nothing; one that
-  would store something gets its own section first.
+- The hub demo shows a made-up guest (`app/samples/empire.demo.json`, `tools/empire_samples.py --web`); the Arestemis
+  demo shows sample searches and listings (`Arestemis/web/app/demo.sample.json`). Their demo inputs stay in the
+  browser. Requests for the hub demo and its assets are logged like other hub requests. Both demos are covered
+  by the hub's policy.
+- Aresium's demo answers its own API requests in the browser using a seeded sample and refuses changes
+  (`app/dashboard.sample.json`). Aresium's policy covers visits to that demo. Its web server logs errors.
 
 ### patrikbreeck.com (the owner's personal site, repo `Ares-Empire/ares` in `~/ares`; public 2026-11-02, private again since 2026-11-28)
 
@@ -160,7 +168,7 @@ AV-Vertrag).
   `'self'`). The look (light, dark, red) and the companions' choices stay in the visitor's browser (localStorage; the
   companions' Motion choice in sessionStorage), § 25(2) no. 2 TDDDG; nothing is sent back.
 - It links the contact forms on www.ares-empire.de and aresium.de (the apps' Request access, passing only `topic` and
-  `look` in the address) and the demos; the hub's policy covers what is sent there. The companions' menu shows their
+  `look` in the address) and the demos. The policy on the destination site covers the linked form or demo. The companions' menu shows their
   credits (`vendor/companions/NOTICE.md`), loaded from the site itself.
 - A change that processes something new (a form, an embed, a log) goes into its policy first, in both languages.
 
@@ -181,26 +189,28 @@ AV-Vertrag).
   IBAN, balances), the chosen categories, learned rules and confirmed column layouts are read, sorted and stored on
   the iPhone: SwiftData, one store per iPhone (`Application Support/Aresium/local/`), file protection complete, not
   excluded from the person's device backups. Sorting uses the bundled shop list and the person's corrections; no AI,
-  no network. The app has no login; its only requests are the person's own sends after a tap (contact, a bank's format,
-  a missing bank's name: the sections above). Since brief 382 (2026-12-04); older builds also asked `GET /api/mode` when
-  logged in to another Ares app. The server keeps nothing about anyone but the owner.
-- The data belongs to the iPhone; Aresium has no account. Deleted by Settings → "Delete Aresium data on this iPhone" (also any older per-account store left by
-  the move-over), the lock's "Forgot the code?", removing the app. Widgets: the current month's totals in Aresium's own App
-  Group container (`group.de.ares-empire.aresium`, used by no other app), deleted with the data and with the app; with
-  the lock on none are kept. Export and restore: one JSON file
-  through the share sheet; where it goes is the person's choice.
+  no network for sorting. The app has no login. It can send contact messages, bank formats and missing bank names
+  at the person's request (see the sections below). Since brief 382 (2026-12-04), it no longer asks
+  `GET /api/mode` when the person is signed in to another Ares app.
+- The data belongs to the iPhone. Deleted by Settings → “Delete Aresium data on this iPhone” (also any older
+  per-account store left by the move-over), the lock's “Forgot the code?”, or removing the app. Widgets keep the
+  newest month of spending from imported transactions, cash entries and receipts in Aresium's own App Group
+  container: totals and category labels, including custom names, plus symbols, colours and the date of the
+  newest entry. The snapshot is deleted with the data, and no spending snapshot is kept while the lock is on.
+  Export and restore use a JSON file shared to a destination the person chooses.
 - The lock (optional): Face ID is checked by iOS (the app gets only the result); the own 6-digit code only as a salted
   PBKDF2 hash in Aresium's own Keychain item, this device only.
-- Receipts (brief 31, 2026-10-28): photographed with the camera (VisionKit's document scanner) or picked from the
-  photo library (PhotosPicker, no library permission); read on the iPhone with Vision (text and the register's QR
-  code); the image is never written to disk and is released after reading. Stored in the same store: the read rows,
-  shop, date, time, total, currency, card or cash, category, the joined payment. Nothing leaves the phone.
-  `NSCameraUsageDescription` says what the camera is for.
-- Contact & support without a login goes to the `contact` collection (as the website's form), with a footer naming
-  the app, its version, iOS and the topic (the collection has fields for them since 2026-10-30, `app`, `app_version`,
-  `system`, `kind`, which a later build can send instead; the account server reads the footer either way). Sharing a bank's format: "Bank formats shared from Aresium" below.
-- Public policy: section 6 → "Aresium" (German and English). No change to the netcup AVV: no financial data of
-  anyone but the owner reaches the server.
+- Receipts (brief 31, 2026-10-28): photographed with the camera or picked from the photo library; read on the
+  iPhone with Vision (text and the register's QR code). The store keeps read rows, shop, date, time, total,
+  currency, payment method, category, whether the reading used a QR code or text, and linked and ruled-out
+  payments, among other receipt details. The image is discarded, and the raw QR payload is used for parsing.
+- Import dates (overall and per account) are kept on the phone even when notifications are off. Import reminders
+  and monthly reviews are local notifications. With the lock on they omit amounts and the time since the last
+  import.
+- Contact & support sends to the `contact` collection without login, with a required name and email address,
+  the app language, and a footer naming the app, its version, the iOS version, device type and topic.
+- Aresium's public policy covers these features. The netcup AVV does not include financial data from other people;
+  imported bank transactions and receipts stay on the phone.
 
 ### Arestoteles (`arestoteles.service`, `~/Arestoteles`; vault `carlsenares/opinions`)
 
@@ -215,16 +225,18 @@ AV-Vertrag).
   Spotlight (on the device); all deleted at logout.
 - Discuss: copies a prompt to the clipboard and opens `claude.ai/code`, only when tapped; Anthropic then gets what
   the user pastes, under their own Claude account.
-- The website arestoteles.de keeps its own single password (the owner only) and, like the hub, serves its fonts and
-  scripts itself.
+- The website arestoteles.de keeps its own single password (the owner only), serves its own fonts and scripts,
+  and links the hub's legal pages from the signed-in dashboard (`Arestoteles/web/app/panels.jsx`).
 
 ### Contact & support in the apps (brief E5)
 
 - Collection `feedback` on the account server: account (deleted with the account), app, kind, message (≤ 5000),
   app version, system ("iOS 27.0 · iPhone"), language, created. Superusers only can read it.
-- A hook mails each message through Resend to `the [owner file](#owner-file)`, Reply-To the account's email. The mailbox is at
+- A hook mails each message through Resend to the [owner](#owner-file), Reply-To the account's email. The mailbox is at
   IONOS SE, Germany (MX `mx00`/`mx01.ionos.de`; lead, 2026-10-24).
-- Kept 12 months after the matter is closed (in the collection and the mailbox), earlier with the account.
+- Manual deletion 12 months after the matter is handled (collection and mailbox). The record also cascades
+  when the account is deleted. This collection has no handled-date cleanup and is outside the public sends' daily
+  mail cap.
 - Basis: Art. 6(1)(b) for questions about the service, otherwise 6(1)(f).
 
 ### Website contact forms (brief E7, `/kontakt`, `/contact`; Aresium's own since 2026-10-30, the hub's two since 2026-11-01)
@@ -236,25 +248,29 @@ AV-Vertrag).
   `contact` collection: name (optional, ≤ 100), email, message (≤ 5000; may be empty when asking for the app), the
   page's language, the app (`aresium`, `empire`, `arestemis`), the topic (`kind`: get the app, question, problem, idea,
   other), and the honeypot `website` (always empty from people), created. Superusers only can read it. The pages load
-  nothing from other hosts; the hub's are served only while the privacy policy in their language is. A new form is
-  covered by the policy's section 4 before it goes live (done for both on 2026-11-01, To do 8).
+  no external assets; the hub's are served only while the privacy policy in their language is. Section 4 of the hub's
+  policy covers its forms. Aresium's policy covers its form.
 - On the hub, the failed-send message and the note for browsers without JavaScript link to the imprint in the
   page's language for the email address.
-- The hub's two pages remember the look chosen with their header's switch (light; dark is the default) in the
+- The hub's two pages remember the light setting chosen with their header's switch (dark removes the setting) in the
   browser's `localStorage` (`ares-empire-appearance`), as aresium.de does with its own switch (`aresium-appearance`).
-  It stays in the browser, is never sent, holds nothing about the person, and is set only when the visitor switches.
-  Section 3 of the public policy names both since 2026-11-01 (a stored setting the visitor asked for, § 25(2) no. 2
-  TDDDG; To do 8).
+  The stored value stays in the browser and is only set or cleared when the visitor uses the switch.
+  Section 3 of each site's policy covers its own setting (§ 25(2) no. 2 TDDDG). On the hub, a display setting
+  supplied in the URL applies for the visit and can be carried to the other language in its URL.
 - Asking for an app: the email address is used to send the link for installing it (a TestFlight link the owner sends
   himself). If the owner instead invites people by email in App Store Connect, their address goes to Apple: the policy
   must name that first. Arestemis and the Ares Empire app also need an Ares account (created in the app; the policy's
   account section covers it). A request is only a contact message. The public policy has its Arestemis section since 2026-11-07 (section 6 "Arestemis", Groq and Cloudflare
   in sections 7 and 8; the owner: "lets update now, be safe"), so the `arestemis` service may go to other people.
-- A hook mails each message through Resend to `the [owner file](#owner-file)` (IONOS), Reply-To the given address.
+- A hook forwards up to 30 submissions per UTC day through Resend to the [owner](#owner-file) (IONOS), Reply-To the
+  given address. The cap is shared by the `contact`, `bank_formats` and `bank_requests` collections, including
+  Arestia's in-app form in `contact`. Accepted records above the mail cap remain available in the admin UI. An
+  overflow alert contains day and count, without message content.
 - IP address: only in PocketBase's in-memory rate limiter (5 per hour per address); not in the request log (since
   2026-12-07) and not stored with the message.
-- Kept 12 months after the matter is closed. The account server deletes the record automatically 12 months after
-  the `handled` date set in the admin UI. The mailbox copy is deleted by hand.
+- The account server deletes the record automatically 12 months after the controller sets the `handled` date
+  in the admin UI. The date starts the retention period; unhandled records remain. Mailbox copies are deleted by
+  hand after the same period.
 - Basis: Art. 6(1)(f) (answering enquiries).
 
 ### Bank formats shared from Aresium (brief 21, 2026-10-27)
@@ -275,8 +291,8 @@ AV-Vertrag).
   2026-12-07) and not stored with the format.
 - Kept until the bank is added to Aresium, at most 12 months. The account server deletes the record automatically
   after 12 months. The email is deleted by hand. The nightly backup keeps copies as for all account data (Backups below).
-- Basis: Art. 6(1)(f) for the IP address in the logs and the rate limit (security); the format itself is no personal
-  data. The public policy names it in its Aresium section before Aresium opens (To do 6).
+- Basis: Art. 6(1)(f) for supporting more formats and rate limiting. Aresium's policy describes this send.
+  The phone's outbox also handles this send (see Bank requests below).
 
 ### Bank requests from Aresium (brief 26, 2026-10-27)
 
@@ -293,22 +309,28 @@ AV-Vertrag).
 - Kept until handled (the bank added to Aresium, or decided against), at most 12 months. The account server deletes the
   record automatically after 12 months. The email is deleted by hand. The nightly backup keeps copies as for all
   account data (Backups below).
-- Basis: Art. 6(1)(f) for the IP address in the logs and the rate limit (security); the request itself is no personal
-  data. The public policy names it in its Aresium section before Aresium opens (To do 6).
+- Basis: Art. 6(1)(f) for supporting more banks and rate limiting. Aresium's policy describes this send.
+- The app can queue a bank name or format on the phone after connection failures, rate limits or server errors.
+  It retries when opened again, drops submissions the server rejects, and stops after three server-error attempts.
+  The outbox is deleted with the app's local data (`empire-ios`, `BankOutbox.swift`).
 
 ### Resend (email)
 
-Resend, Inc., USA: sends every email above from `noreply@ares-empire.de` (`smtp.resend.com:2465`), from AWS
+Resend (Plus Five Five, Inc.), USA: sends account emails and forwards support submissions from `noreply@ares-empire.de` (`smtp.resend.com:2465`), from AWS
 `us-east-1` (the domain's SPF addresses; lead, 2026-10-24). Resend is certified under the EU–US Data Privacy
-Framework; its DPA also has the SCCs; stored data (sent-mail logs) is in the US (Resend's GDPR page, 2026-10-24).
+Framework; its DPA also has the SCCs. On Free, Pro and Scale, Resend keeps its own copy of sent emails and
+delivery logs for 30 days ([Resend's GDPR documentation](https://resend.com/security/gdpr)). The actual plan is
+not recorded in the repo.
 
 ### Backups and copies
 
 - **Nightly backup** since 2026-10-25 ([BACKUP.md](BACKUP.md)): every service's data that cannot be rebuilt
-  (accounts, Arestemis, Aresus, push, Aresium, the hub's data, the `.env` files). Kept 7 days on the server (plain,
-  root only) and up to about 6 months on the owner's MacBook (encrypted with age; only the Mac has the key). No new
-  provider: the server copies are covered by the netcup AVV, the Mac is the controller's own device. Data deleted
-  in a service leaves the backups when their copies expire (at most about 6 months).
+  (accounts including PocketBase's auxiliary database, Arestemis, Aresus, push, Aresium, the hub's data and the
+  services' configuration). The server retains the 7 newest copies (plain, root only). The owner's MacBook keeps
+  the 7 newest copies plus the newest from each of the 4 most recent weeks and 6 most recent months, encrypted with
+  age. Backups made before IP logging was turned off on 2026-12-07 can still contain the logged IP addresses. The
+  server copies are covered by the netcup AVV. Deleted data leaves the backups when the last copy
+  containing it expires, usually after about 7 days on the server and about 6 months on the Mac.
 - The one-off copies made during the builds of 2026-10-24/25 (`pb_data.before-*`, `/root/arestemis-backup-*`,
   `/root/backups/`, `state.json.bak-*`) were deleted on 2026-10-25. A copy made before a migration is deleted once the
   migration is checked live.
@@ -357,19 +379,20 @@ checked against the server the same day. Password and noindex removed (Caddyfile
 5. ~~**Backups.**~~ Done 2026-10-25: the one-off copies are deleted, the nightly backup runs ([BACKUP.md](BACKUP.md)),
    and the policy's section 9 (Speicherdauer / Storage period) names it and its periods (the owner approved the text
    2026-10-25).
-6. ~~**Aresium for other people, before it opens**~~: done 2026-10-27. The public policy's section 6 → "Aresium"
+6. ~~**Aresium for other people, before it opens**~~: done 2026-10-27. The hub's policy originally documented this
+   under section 6 → "Aresium"
    (German and English, approved by the owner with his notes: no PayPal, no "no AI", no account talk): the bank data,
    categories and sorting stay on the iPhone and never reach our servers; deleting, export and device backups, the
    lock, sending a bank's format or a missing bank's name ("Bank formats" and "Bank requests" sections above), and
-   contact through the contact form's route. Section 5 says Aresium works without an account. The netcup AVV needs no
-   change. **Rule that keeps the text true:** the `aresium` service stays with the owner's own accounts (the hub catalog
+   contact through the contact form's route. Section 5 said that Aresium works without an account. Aresium's own
+   policy now covers this processing. The netcup AVV needs no change. The `aresium` service stays with the owner's own accounts (the hub catalog
    has Aresium as "coming-soon", so nobody can ask for it). If anyone else ever gets it, builds before brief 382 ask
    `GET /api/mode` for them, and the policy must name that request again before; since brief 382 (2026-12-04) the app
    asks nothing. The legal check of the server route (AVV entries,
    Groq, transfers, Art. 9, Art. 30, DPIA) is kept on branch `codex/03-aresium-privacy` in case server sorting comes
    back.
-7. ~~**Aresium's own contact form (aresium.de/contact, /kontakt), before it goes live**~~: done 2026-10-31 (section 4
-   names it, the topic and the install link; section 11 says "contact forms").
+7. ~~**Aresium's own contact form (aresium.de/contact, /kontakt), before it goes live**~~: done 2026-10-31. The hub's
+   policy covered it at launch. Section 4 of Aresium's own policy now covers it.
 8. ~~**The hub's contact pages (Ares Empire, Arestemis; 2026-11-01), with or before them going live:**~~ done 2026-11-01
    (the owner approved section 4 and the optional section 3 sentence; published with the pages). Before: section 4 of both
    policies says the topic is processed "on aresium.de" only; the hub's pages send it too, and the app. Drafted on
@@ -377,3 +400,7 @@ checked against the server the same day. Password and noindex removed (Caddyfile
    chosen topic, a request for an app), **needs the owner's OK**. Optional, his call: a sentence in section 3 on the look
    remembered in the browser by the switch on aresium.de and the hub's contact pages. Set "Last updated" / "Stand" to
    the day it is published. No new recipient, no change to the netcup AVV (the same collection, server and mailbox).
+9. **Arestemis look searches and demo links.** The look-search code has an Anthropic route when configured
+   (`Arestemis/src/arestemis/main.py`, `Arestemis/docs/OPENAI.md`). Confirm the deployed provider routing, retention
+   and transfer terms for the public policy. The Arestemis demo also needs links to the hub's privacy policy and
+   imprint.

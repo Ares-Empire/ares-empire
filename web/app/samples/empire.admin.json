@@ -179,6 +179,11 @@
   "chronicle": [
     {
       "at": "2026-12-10",
+      "project": "empire",
+      "text": "The hub's English and German privacy policies link to Aresium's own policy and explain how the hub logs requests, forwards and deletes contact messages, and rotates backups."
+    },
+    {
+      "at": "2026-12-10",
       "project": "aresium",
       "text": "Aresium 1.1 build 34 is on TestFlight, the first update after the App Store release. Payments in another currency get their own row under Not counted and stay out of the euro totals; fewer payments are taken for fixed costs; a card payment written like \"SHOP* PRODUCT\" shows under its shop; and on a shop's page, money the bank sent to PayPal is marked as a PayPal top-up whose purchase counts. The update went to Apple for review the same day, with a new description, what's new, and six new screenshots in English and German; it goes live only when released by hand."
     },
