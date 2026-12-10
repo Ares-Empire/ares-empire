@@ -1,6 +1,6 @@
 # 444: The hub's privacy policy: Aresium points to aresium.de's own, and the hub's wrong points fixed
 
-Status: building
+Status: merged (2026-12-10), b3d951c; SAFE 7a44672 (Claude Opus review + fix check)
 Branch: `codex/444-hub-privacy` · Worktree: `../ares-empire-444-hub-privacy` · Model: `gpt-6.2-sol`, effort `high`
 (careful reading of code against text across three repos; no new logic)
 Review: one fresh Claude reviewer who checks every changed statement against the code (published text, corrected by
