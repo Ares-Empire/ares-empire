@@ -1302,7 +1302,6 @@ class LegalPageTests(OwnerTestCase):
             for path, form in (('/datenschutz', '/kontakt'), ('/privacy', '/contact')):
                 page = send(path)[1].decode()
                 self.assertIn(f'<a href="{form}?look=dark">', page)
-                self.assertIn(f'<a href="https://aresium.de{form}?look=dark">', page)
                 self.assertIn('IONOS', page)
                 self.assertIn('Art. 6', page)
         for name in ('impressum.html', 'imprint.html'):
@@ -1312,10 +1311,14 @@ class LegalPageTests(OwnerTestCase):
         # aresium.de has its own privacy policy and imprint since 2026-12-09 (owner: every website gets its own).
         with patch.object(server, 'WEB_ROOT', str(WEB)), patch.dict(os.environ, {'LEGAL_PREVIEW': '1'}):
             for path, own in (('/privacy', 'https://aresium.de/privacy'), ('/datenschutz', 'https://aresium.de/datenschutz')):
-                page = send(path)[1].decode()
-                section = page.split('<h3>Aresium</h3>', 1)[1]
-                self.assertTrue(section.lstrip().startswith('<p>'), path)
-                self.assertIn(f'<a href="{own}">', section.split('</p>', 1)[0], path)
+                with self.subTest(path=path):
+                    page = send(path)[1].decode()
+                    section = page.split('<h3>Aresium</h3>', 1)[1].split('<h3>', 1)[0].strip()
+                    self.assertTrue(section.startswith('<p>') and section.endswith('</p>'))
+                    self.assertEqual(section.count('<p>'), 1)
+                    self.assertIn(f'<a href="{own}?look=dark">', section)
+                    self.assertNotIn('aresium.de/contact', page)
+                    self.assertNotIn('aresium.de/kontakt', page)
 
     def test_the_real_pages_read_as_legal_documents(self):
         # Neutral statements, "Sie" where the reader is addressed (owner, 2026-10-25). Avoid "ich"/"du" and "I"/"my".
