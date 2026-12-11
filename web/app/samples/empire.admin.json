@@ -178,6 +178,11 @@
   "addable": [],
   "chronicle": [
     {
+      "at": "2026-12-11",
+      "project": "aresium",
+      "text": "Aresium 1.1 is on the App Store, its first update. Payments in another currency get their own row under Not counted and stay out of the euro totals; a PayPal top-up on a shop's page says what it is; fewer payments are taken for fixed costs; and Privacy and Imprint open Aresium's own pages."
+    },
+    {
       "at": "2026-12-10",
       "project": "empire",
       "text": "The hub's English and German privacy policies link to Aresium's own policy and explain how the hub logs requests, forwards and deletes contact messages, and rotates backups."
