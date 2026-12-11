@@ -53,6 +53,10 @@ Inherited from Aresium + Arestoteles and elevated to the crown:
 Gold is the **one premium accent** (the `.ares-word` / `--gold-text` metallic text-clip) —
 province names, titles, timeline nodes — over an otherwise black, modern field. No persistent wordmark.
 
+**Direction (owner, 2026-12-11):** what other people see (public apps, store pages, websites, videos) follows
+[docs/BRAND.md](docs/BRAND.md): the product first, the brand as a signature, no busts as public app icons. A rethink of
+the rules above is open there.
+
 ---
 
 ## How we build apps (web + iOS)
