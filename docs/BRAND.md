@@ -64,6 +64,7 @@ A few things lean toward "a developer made this" or the current AI-template look
 Worth checking in the same pass, not judged yet: glassmorphism and Space Grotesk as defaults, and whether the hub (the
 owner's own site, with the slam intro) keeps its heavier look while public-facing things follow the line.
 
-These touch The crown language (Type, Figure, Surfaces), so changing them changes the design system: a council first
-(global CLAUDE.md → Reviews → Designs and plans), then the owner decides, then EMPIRE.md and the apps follow. Until
-then the current rules stand.
+Aresium tries these in its own redesign without a council: it starts with calmer colours and no red glow, judged by
+the owner on his phone (owner, 2026-12-12). What proves better there may then change The crown language (Type,
+Figure, Surfaces) for every app; that change to the design system gets a review first, then the owner decides, then
+EMPIRE.md and the apps follow. Until then the current rules stand for the other apps.
